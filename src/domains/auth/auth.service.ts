@@ -400,7 +400,7 @@ export class AuthService extends BaseService {
       // Check if refresh token is blacklisted (revoked/rotated)
       const isBlacklisted = await isRefreshTokenBlacklisted(payload.jti);
       if (isBlacklisted) {
-        throw new ValidationError('Refresh token has been revoked');
+        throw new UnauthorizedError('Refresh token has been revoked');
       }
 
       // Verify user still exists
@@ -412,7 +412,7 @@ export class AuthService extends BaseService {
         throw new ValidationError('User not found');
       }
       if ((payload.authVersion ?? 0) !== user.authVersion) {
-        throw new ValidationError('Refresh token has been revoked');
+        throw new UnauthorizedError('Refresh token has been revoked');
       }
 
       // Revoke old refresh token (rotation)
