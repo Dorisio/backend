@@ -121,6 +121,7 @@ export const scheduledPayoutQueue = createQueue(QUEUE_NAMES.scheduledPayout, bul
 export const allQueues = [
   stellarConfirmationQueue,
   webhookDispatchQueue,
+  webhookRetryQueue,
   emailQueue,
   imageProcessingQueue,
   analyticsQueue,
@@ -238,6 +239,7 @@ export async function closeQueues(): Promise<void> {
     analyticsQueue,
     exportsQueue,
     deadLetterQueue,
+    webhookRetryQueue,
     emailNotificationQueue,
     accountDeletionQueue,
     balanceVerificationQueue,

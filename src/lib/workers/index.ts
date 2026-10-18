@@ -34,6 +34,7 @@ export async function startWorkers(prisma?: PrismaClient) {
   const workers = [
     createStellarConfirmationWorker(),
     createWebhookDispatchWorker(),
+    createWebhookRetryWorker(),
     createEmailWorker(),
     createImageProcessingWorker(prisma),
     createAnalyticsWorker(),
