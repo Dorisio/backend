@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { authMiddleware, optionalAuthMiddleware } from '../../middleware/auth';
 import { requireAdmin } from '../../middleware/rbac';
 import { NotFoundError, UnauthorizedError, ValidationError } from '../../utils/errors';
-import { config } from '../../config/env';
+import { MEDIA_UPLOAD_BODY_LIMIT_BYTES } from '../../config/body-limit';
 import { createMediaStack } from './media.factory';
 import {
   MediaListQuerySchema,
@@ -52,10 +52,6 @@ function requireUser(request: { user?: { userId: string } }): string {
 export function registerMediaRoutes(app: FastifyInstance, prisma: PrismaClient): void {
   const { service, storage } = createMediaStack(prisma);
 
-  // The proxy path carries the file as base64 JSON, so the body limit has to cover
-  // the base64 expansion of the largest allowed video.
-  const proxyBodyLimit = Math.ceil(config.MEDIA_MAX_VIDEO_BYTES * 1.4) + 1024;
-
   app.post('/api/v1/media/uploads', { preHandler: authMiddleware }, async (request, reply) => {
     const userId = requireUser(request);
     const input = parseOrThrow(RequestUploadSchema, request.body);
@@ -66,7 +62,7 @@ export function registerMediaRoutes(app: FastifyInstance, prisma: PrismaClient):
 
   app.put<{ Params: { mediaId: string } }>(
     '/api/v1/media/uploads/:mediaId/content',
-    { preHandler: authMiddleware, bodyLimit: proxyBodyLimit },
+    { preHandler: authMiddleware, bodyLimit: MEDIA_UPLOAD_BODY_LIMIT_BYTES },
     async (request, reply) => {
       const userId = requireUser(request);
       const body = parseOrThrow(UploadContentSchema, request.body ?? {});

@@ -2,15 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ValidationError } from '../../utils/errors';
+import { AVATAR_UPLOAD_BODY_LIMIT_BYTES } from '../../config/body-limit';
 
 /** Hard limit mandated by #49: avatars must not exceed 5MB. */
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
- * Fastify's default body limit is 1MB; a 5MB image expanded to a base64 data
- * URL is ~6.7MB, so the avatar route opts into a larger limit explicitly.
+ * The default body limit is 1MB; a 5MB image expanded to a base64 data URL is
+ * ~6.7MB, so the avatar route opts into a larger limit explicitly. The value
+ * lives in `src/config/body-limit.ts` alongside every other body limit.
  */
-export const AVATAR_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
+export const AVATAR_BODY_LIMIT_BYTES = AVATAR_UPLOAD_BODY_LIMIT_BYTES;
 
 /** URL prefix the static file server exposes for stored avatars. */
 export const AVATAR_URL_PREFIX = '/uploads/avatars';

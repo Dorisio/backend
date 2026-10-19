@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { requireAdmin, requireCreator } from '../../middleware/rbac';
 import { formatSuccess } from '../../types/response';
 import { ValidationError } from '../../utils/errors';
+import { VERIFICATION_UPLOAD_BODY_LIMIT_BYTES } from '../../config/body-limit';
 import { VerificationService } from './verification.service';
 
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -29,7 +30,7 @@ export const registerVerificationRoutes = (app: FastifyInstance, prisma: PrismaC
 
   app.post<{ Body: z.infer<typeof SubmitRequestSchema> }>(
     '/api/v1/creators/verification-requests',
-    { preHandler: requireCreator, bodyLimit: 70 * 1024 * 1024 },
+    { preHandler: requireCreator, bodyLimit: VERIFICATION_UPLOAD_BODY_LIMIT_BYTES },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const user = request.user;
       if (!user) throw new ValidationError('User is not authenticated');

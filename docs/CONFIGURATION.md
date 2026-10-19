@@ -212,6 +212,8 @@ See `src/lib/circuit-breaker/` (issue #22).
 | `CORS_MAX_AGE`     | int    | `600`   | 0–86400                                           | no     | ✅         | Preflight cache (seconds)                                                   |
 | `REQUEST_TIMEOUT_MS` | int  | `30000` | 100–300000                                        | no     | ✅         | A request still running past this returns 504 (issue #206)                 |
 | `AUTH_REQUEST_TIMEOUT_MS` | int | `5000` | 100–60000                                    | no     | ✅         | Tighter timeout for `/api/v1/auth/*` routes (issue #206)                    |
+| `REQUEST_BODY_LIMIT_BYTES` | int | `1048576` | 1024–1073741824                            | no     | ✖         | Default request body limit in bytes; larger bodies return 413 (issue #231) |
+| `MEDIA_UPLOAD_BODY_LIMIT_BYTES` | int | `104857600` | 1048576–1073741824                    | no     | ✖         | Body limit for the media proxy upload route (base64 JSON) (issue #231)    |
 
 ## Rate limiting
 
