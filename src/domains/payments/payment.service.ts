@@ -121,7 +121,7 @@ export class PaymentService extends BaseService {
     return this.executeWithLogging('payment.createTip', async () => {
       // Validate amount at the service boundary as well, so callers that bypass
       // the route layer (jobs, internal tooling) cannot create bad records.
-      const amountCheck = validatePaymentAmount(data.amount);
+      const amountCheck = validateAmount(data.amount);
       if (!amountCheck.valid) {
         throw new ValidationError(amountCheck.reason || 'Amount must be greater than 0');
       }
@@ -170,6 +170,7 @@ export class PaymentService extends BaseService {
         logger.warn({ userId, assetId: data.assetId, failureReason: 'asset_unavailable' }, 'Tip blocked: requested asset is unavailable');
         throw new InvalidCurrencyError(data.assetId ?? 'unknown', { assetId: data.assetId });
       }
+      const requestedAsset = assetCheck.asset;
 
       // Verify sender is not tipping themselves
       const sender = await this.prisma.user.findUnique({
@@ -185,33 +186,16 @@ export class PaymentService extends BaseService {
         throw new ValidationError('Cannot tip yourself');
       }
 
-      // Verify sender wallet is verified
-      const wallet = await this.prisma.wallet.findFirst({
-        where: {
-          userId,
-          verified: true,
-        },
-        select: { id: true, publicKey: true },
-      });
-
-      if (!wallet) {
-        throw new ValidationError('User does not have a verified wallet');
+      // Verify sender wallet is verified and eligible to send payments
+      const walletCheck = await validateWallet(this.prisma, userId);
+      if (!walletCheck.valid) {
+        if (walletCheck.flagged) {
+          logger.warn({ userId, walletPublicKey: walletCheck.wallet?.publicKey, failureReason: 'wallet_flagged' }, 'Tip blocked: sender wallet is flagged');
+          throw new PaymentDeclinedError('Payment cannot be processed at this time', { reason: 'wallet_flagged' });
+        }
+        throw new ValidationError(walletCheck.reason || 'User does not have a verified wallet');
       }
-
-      // #36 - Block payments from flagged wallets (medium/high/critical severity)
-      const walletFlag = await this.prisma.walletFlag.findFirst({
-        where: {
-          address: wallet.publicKey,
-          resolved: false,
-          severity: { in: ['medium', 'high', 'critical'] },
-        },
-        select: { id: true },
-      });
-
-      if (walletFlag) {
-        logger.warn({ userId, walletPublicKey: wallet.publicKey, failureReason: 'wallet_flagged' }, 'Tip blocked: sender wallet is flagged');
-        throw new PaymentDeclinedError('Payment cannot be processed at this time', { reason: 'wallet_flagged' });
-      }
+      const walletPublicKey = walletCheck.wallet!.publicKey;
 
       // #36 - Block payments to frozen creator accounts
       const now = new Date();

@@ -6,7 +6,6 @@ import {
   MEMO_MAX_LENGTH,
   isValidAssetCode,
   isValidStellarPublicKey,
-  validateMemo,
 } from '../../lib/stellar/validation';
 import { zodToJsonSchema } from '../../utils/zod-to-json-schema';
 import { TIP_TEXT_SEARCH_MAX_LENGTH } from './tip-filters';
