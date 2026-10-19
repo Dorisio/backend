@@ -50,6 +50,7 @@ import redisPool, { closeRedisPool, startRedisHealthCheck } from './lib/redisPoo
 import { emailNotificationWorker } from './lib/workers/email-notification.worker';
 import { initTokenBlacklist, closeTokenBlacklist } from './utils/token-blacklist';
 import { parseTrustProxy, MONITORING_PATHS } from './config/rate-limit';
+import { DEFAULT_BODY_LIMIT_BYTES } from './config/body-limit';
 import { collectConfigWarnings, logConfigWarnings } from './config/warnings';
 import { logger } from './utils/logger';
 import { registerRateLimiting } from './plugins/rateLimit';
@@ -76,6 +77,12 @@ const trustProxy = parseTrustProxy(config.TRUST_PROXY);
 
 const app = Fastify({
   trustProxy,
+  // Request body size limit (issue #231). Fastify rejects a body larger than
+  // this with HTTP 413 before it is buffered, so an oversized payload can
+  // never exhaust memory. Routes that legitimately carry bigger payloads
+  // (media upload, avatars, verification documents) opt into a larger limit
+  // of their own.
+  bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
   genReqId: (request) => {
     const incoming = request.headers['x-request-id'];
     return resolveRequestId(incoming, randomUUID);

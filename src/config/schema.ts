@@ -248,6 +248,11 @@ export const EnvSchemaObject = z.object({
   // or search query.
   REQUEST_TIMEOUT_MS: int(30_000, { min: 100, max: 300_000 }),
   AUTH_REQUEST_TIMEOUT_MS: int(5_000, { min: 100, max: 60_000 }),
+  // Request body size limits (issue #231). The default applies to every
+  // route; endpoints that legitimately carry bigger payloads (media upload)
+  // opt into a larger limit explicitly. Both are byte counts.
+  REQUEST_BODY_LIMIT_BYTES: int(1_048_576, { min: 1024, max: 1_073_741_824 }),
+  MEDIA_UPLOAD_BODY_LIMIT_BYTES: int(104_857_600, { min: 1_048_576, max: 1_073_741_824 }),
 
   // ── Rate limiting (see src/config/rate-limit.ts) ───────────────────────
   RATE_LIMIT_ENABLED: bool(true),

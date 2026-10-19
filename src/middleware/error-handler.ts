@@ -48,6 +48,22 @@ function isPrismaError(error: unknown): error is { name?: string; code?: string;
   return typeof candidate.code === 'string' && /^P\d{4}$/.test(candidate.code);
 }
 
+/**
+ * Fastify framework errors mapped to API errors.
+ *
+ * `FST_ERR_CTP_BODY_TOO_LARGE` is raised by Fastify's content-type parser
+ * when a request body exceeds the route's limit (issue #231). Without this
+ * mapping the framework-internal code leaks to clients; with it, an oversized
+ * body is reported as the documented `PAYLOAD_TOO_LARGE`.
+ */
+const FASTIFY_ERROR_MAP: Record<string, { statusCode: number; code: string; message: string }> = {
+  FST_ERR_CTP_BODY_TOO_LARGE: {
+    statusCode: 413,
+    code: ErrorCodes.PAYLOAD_TOO_LARGE,
+    message: ERROR_CATALOG[ErrorCodes.PAYLOAD_TOO_LARGE].message,
+  },
+};
+
 function isJwtError(error: unknown): error is { name: string; message: string } {
   if (!error || typeof error !== 'object') return false;
   const name = (error as { name?: string }).name;
@@ -193,6 +209,21 @@ export function normalizeError(error: unknown): NormalizedError {
       return normalizeFastifyValidation(candidate);
     }
 
+    // Framework errors (e.g. an oversized body) are translated into the
+    // canonical error taxonomy so clients never see internal Fastify codes.
+    const frameworkError = candidate.code ? FASTIFY_ERROR_MAP[candidate.code] : undefined;
+    if (frameworkError) {
+      return {
+        statusCode: frameworkError.statusCode,
+        code: frameworkError.code,
+        message: frameworkError.message,
+        expose: true,
+        operational: true,
+        logLevel: 'warn',
+        cause: error,
+      };
+    }
+
     if (typeof candidate.statusCode === 'number') {
       const statusCode = candidate.statusCode;
       const expose = statusCode < 500;
@@ -278,6 +309,16 @@ function getRequestLocale(request: FastifyRequest): ErrorLocale {
 }
 
 /**
+ * The body limit that applied to the request, so a client that got a 413
+ * knows the size it has to stay under (issue #231). Fastify reports the
+ * effective limit (route override or the server default) on the route options.
+ */
+function getRequestBodyLimit(request: FastifyRequest): number | undefined {
+  const limit = request.routeOptions?.bodyLimit;
+  return typeof limit === 'number' ? limit : undefined;
+}
+
+/**
  * Fastify global error handler. Registered once for the whole app so every
  * route gets consistent, sanitized errors without repeating try/catch blocks.
  */
@@ -287,6 +328,16 @@ export async function globalErrorHandler(
   reply: FastifyReply
 ): Promise<void> {
   const normalized = normalizeError(error);
+
+  // An oversized body is a client error the caller can act on, so the limit
+  // it exceeded is reported back and logged for monitoring.
+  if (normalized.code === ErrorCodes.PAYLOAD_TOO_LARGE) {
+    const limit = getRequestBodyLimit(request);
+    if (limit !== undefined) {
+      normalized.details = { ...(normalized.details ?? {}), limitBytes: limit };
+    }
+  }
+
   const locale = getRequestLocale(request);
   const body = buildErrorResponse(normalized, { locale });
   setRequestIdResponseHeader(reply, request.id);
@@ -303,6 +354,13 @@ export async function globalErrorHandler(
 
   if (normalized.logLevel === 'error') {
     logger.error(logPayload, 'Request failed');
+  } else if (normalized.code === ErrorCodes.PAYLOAD_TOO_LARGE) {
+    // Oversized bodies are a distinct, alertable signal: a burst of them
+    // points at a misbehaving client (or a memory-exhaustion attempt).
+    logger.warn(
+      { ...logPayload, limitBytes: normalized.details?.limitBytes },
+      'Request body exceeds the configured limit'
+    );
   } else {
     logger.warn(logPayload, 'Request rejected');
   }

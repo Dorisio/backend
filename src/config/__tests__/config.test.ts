@@ -92,6 +92,35 @@ describe('config schema (issue #60)', () => {
     expect(config.RATE_LIMIT_ENABLED).toBe(true);
     expect(config.SENDGRID_API_KEY).toBeUndefined();
   });
+
+  it('defaults the request body limit to 1MB and the media upload limit to 100MB', () => {
+    const config = EnvSchema.parse({ NODE_ENV: 'development' });
+
+    expect(config.REQUEST_BODY_LIMIT_BYTES).toBe(1_048_576);
+    expect(config.MEDIA_UPLOAD_BODY_LIMIT_BYTES).toBe(104_857_600);
+  });
+
+  it('accepts a configured request body limit', () => {
+    const config = EnvSchema.parse({
+      NODE_ENV: 'development',
+      REQUEST_BODY_LIMIT_BYTES: '2097152',
+      MEDIA_UPLOAD_BODY_LIMIT_BYTES: '209715200',
+    });
+
+    expect(config.REQUEST_BODY_LIMIT_BYTES).toBe(2_097_152);
+    expect(config.MEDIA_UPLOAD_BODY_LIMIT_BYTES).toBe(209_715_200);
+  });
+
+  it('rejects body limits that are not a sane number of bytes', () => {
+    // Not an integer.
+    expect(EnvSchema.safeParse({ REQUEST_BODY_LIMIT_BYTES: '1.5' }).success).toBe(false);
+    // Below the 1KB floor.
+    expect(EnvSchema.safeParse({ REQUEST_BODY_LIMIT_BYTES: '512' }).success).toBe(false);
+    // Above the 1GB ceiling.
+    expect(EnvSchema.safeParse({ REQUEST_BODY_LIMIT_BYTES: '2147483648' }).success).toBe(false);
+    // The media upload limit may not be smaller than the default limit.
+    expect(EnvSchema.safeParse({ MEDIA_UPLOAD_BODY_LIMIT_BYTES: '1024' }).success).toBe(false);
+  });
 });
 
 describe('production/staging guards', () => {

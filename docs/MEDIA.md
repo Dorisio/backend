@@ -70,7 +70,12 @@ the API serves the bytes itself from `/api/v1/media/:id/content`.
 
 `MEDIA_UPLOAD_MODE=proxy` accepts the file as base64 through
 `PUT /api/v1/media/uploads/:id/content` for environments where clients cannot
-reach the bucket directly.
+reach the bucket directly. Because the bytes travel through the API in that
+mode, the route opts into a larger request body limit
+(`MEDIA_UPLOAD_BODY_LIMIT_BYTES`, 100 MB by default) than the app-wide default
+of 1 MB (`REQUEST_BODY_LIMIT_BYTES`) — see
+[Configuration](CONFIGURATION.md#http-surface-cors-proxy). A body above the
+route's limit is rejected with `413 Payload Too Large` before it is buffered.
 
 ## Quota
 
