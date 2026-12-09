@@ -21,7 +21,7 @@ export const CreatePaymentSchema = z.object({
   creatorId: z.string().trim().min(1).max(100).optional(),
   description: z.string().trim().max(500).optional(),
   /** Optional alternative to the `Idempotency-Key` header. */
-  idempotencyKey: z.string().trim().min(8).max(255).optional(),
+  idempotencyKey: z.string().uuid('Idempotency key must be a valid UUID v4').optional(),
 });
 
 /**
@@ -35,7 +35,7 @@ export const RefundPaymentSchema = z.object({
     .max(MAX_PAYMENT_AMOUNT)
     .optional(),
   reason: z.enum(['requested_by_customer', 'duplicate', 'fraudulent']).optional(),
-  idempotencyKey: z.string().trim().min(8).max(255).optional(),
+  idempotencyKey: z.string().uuid('Idempotency key must be a valid UUID v4').optional(),
 });
 
 export const PaymentIdParamsSchema = z.object({
@@ -73,6 +73,15 @@ export interface PaymentResponse {
   method: PaymentMethod;
   amount: number;
   currency: string;
+  currencyCode?: string;
+  currencySymbol?: string;
+  formattedAmount?: string;
+  exchangeRate?: number | null;
+  exchangeRateInfo?: {
+    fromCurrency: string;
+    toCurrency: string;
+    rate: number;
+  } | null;
   status: PaymentStatus;
   description: string | null;
   clientSecret?: string;
@@ -86,6 +95,15 @@ export interface RefundResponse {
   paymentId: string;
   amount: number;
   currency: string;
+  currencyCode?: string;
+  currencySymbol?: string;
+  formattedAmount?: string;
+  exchangeRate?: number | null;
+  exchangeRateInfo?: {
+    fromCurrency: string;
+    toCurrency: string;
+    rate: number;
+  } | null;
   status: string;
   reason: string | null;
   providerRef: string | null;

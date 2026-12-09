@@ -22,7 +22,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { EnvSchema, formatConfigIssues, isSecretKey, type ConfigEnvironment, type EnvConfig } from './schema';
+import {
+  EnvSchema,
+  formatConfigIssues,
+  isSecretKey,
+  type ConfigEnvironment,
+  type EnvConfig,
+} from './schema';
 import { resolveFeatureFlags } from './features';
 import { recordConfigAudit, recordReloadAudit } from './audit';
 
@@ -64,10 +70,10 @@ export interface LoadConfigOptions {
 }
 
 const ENV_FILE_BY_ENV: Record<ConfigEnvironment, string> = {
-  development: '.env.development',
-  staging: '.env.staging',
-  production: '.env.production',
-  test: '.env.test',
+  development: 'env/.env.development',
+  staging: 'env/.env.staging',
+  production: 'env/.env.production',
+  test: 'env/.env.test',
 };
 
 /** Repo root, derived from this module's location (works under ESM and tsx). */
@@ -90,19 +96,24 @@ function readDotEnvFile(filePath: string): Record<string, string> {
 function buildLayeredEnv(
   options: LoadConfigOptions,
   environment: ConfigEnvironment
-): { layered: Record<string, string | undefined>; sources: Record<string, 'env-file' | 'process-env'> } {
+): {
+  layered: Record<string, string | undefined>;
+  sources: Record<string, 'env-file' | 'process-env'>;
+} {
   const projectRoot = options.projectRoot ?? defaultProjectRoot();
   const layered: Record<string, string | undefined> = {};
   const sources: Record<string, 'env-file' | 'process-env'> = {};
 
   if (options.loadEnvFiles !== false) {
     // 2. Environment file for the active NODE_ENV.
-    for (const [key, value] of Object.entries(readDotEnvFile(path.join(projectRoot, ENV_FILE_BY_ENV[environment])))) {
+    for (const [key, value] of Object.entries(
+      readDotEnvFile(path.join(projectRoot, ENV_FILE_BY_ENV[environment]))
+    )) {
       layered[key] = value;
       sources[key] = 'env-file';
     }
-    // 3. Developer-machine overrides (git-ignored). `.env.local` wins.
-    for (const file of ['.env', '.env.local']) {
+    // 3. Developer-machine overrides (git-ignored). `env/.env.local` wins.
+    for (const file of ['env/.env', 'env/.env.local']) {
       for (const [key, value] of Object.entries(readDotEnvFile(path.join(projectRoot, file)))) {
         layered[key] = value;
         sources[key] = 'env-file';
@@ -131,7 +142,10 @@ const SECRET_REFERENCE = /^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/;
  */
 export function resolveSecrets(
   values: Record<string, string | undefined>,
-  secretsProvider: Record<string, string | undefined> = process.env as Record<string, string | undefined>
+  secretsProvider: Record<string, string | undefined> = process.env as Record<
+    string,
+    string | undefined
+  >
 ): { resolved: Record<string, string | undefined>; unresolved: string[] } {
   const resolved: Record<string, string | undefined> = {};
   const unresolved: string[] = [];
@@ -183,9 +197,7 @@ function validate(
   // Unresolved references for secret keys are fatal; the loader re-checks the
   // fatal subset below (non-secret unresolved references fall back to
   // defaults silently).
-  const fatalUnresolved = unresolved.filter((reference) =>
-    isSecretKey(reference.split(' -> ')[0])
-  );
+  const fatalUnresolved = unresolved.filter((reference) => isSecretKey(reference.split(' -> ')[0]));
 
   const issues: string[] = fatalUnresolved.map(
     (reference) => `${reference}: secret reference could not be resolved`
@@ -223,7 +235,9 @@ export function loadConfig(options: LoadConfigOptions = {}): EnvConfig {
   const envSource = options.env ?? (process.env as Record<string, string | undefined>);
   const requested = envSource.NODE_ENV as ConfigEnvironment | undefined;
   const environment: ConfigEnvironment =
-    requested === 'staging' || requested === 'production' || requested === 'test' ? requested : 'development';
+    requested === 'staging' || requested === 'production' || requested === 'test'
+      ? requested
+      : 'development';
 
   const { layered, sources } = buildLayeredEnv(options, environment);
   const config = validate(layered, environment, options, sources);
@@ -245,7 +259,9 @@ export function reloadConfig(options: LoadConfigOptions = {}): EnvConfig {
   const envSource = options.env ?? (process.env as Record<string, string | undefined>);
   const requested = envSource.NODE_ENV as ConfigEnvironment | undefined;
   const environment: ConfigEnvironment =
-    requested === 'staging' || requested === 'production' || requested === 'test' ? requested : currentEnvironment;
+    requested === 'staging' || requested === 'production' || requested === 'test'
+      ? requested
+      : currentEnvironment;
 
   const { layered, sources } = buildLayeredEnv(options, environment);
 
@@ -264,7 +280,8 @@ export function reloadConfig(options: LoadConfigOptions = {}): EnvConfig {
       ? undefined
       : Object.keys(candidate).filter(
           (key) =>
-            (previous as Record<string, unknown>)[key] !== (candidate as Record<string, unknown>)[key]
+            (previous as Record<string, unknown>)[key] !==
+            (candidate as Record<string, unknown>)[key]
         );
 
   currentConfig = candidate;

@@ -242,6 +242,12 @@ export const EnvSchemaObject = z.object({
   CORS_ORIGINS: optionalString,
   CORS_CREDENTIALS: bool(true),
   CORS_MAX_AGE: int(600, { min: 0, max: 86_400 }),
+  // Request timeout middleware (issue #206): a request still running past
+  // this returns 504 instead of hanging indefinitely. Auth endpoints get a
+  // tighter budget since they do far less work per request than a listing
+  // or search query.
+  REQUEST_TIMEOUT_MS: int(30_000, { min: 100, max: 300_000 }),
+  AUTH_REQUEST_TIMEOUT_MS: int(5_000, { min: 100, max: 60_000 }),
 
   // ── Rate limiting (see src/config/rate-limit.ts) ───────────────────────
   RATE_LIMIT_ENABLED: bool(true),
@@ -252,6 +258,10 @@ export const EnvSchemaObject = z.object({
   RATE_LIMIT_AUTHENTICATED_WINDOW_MS: int(60_000, { min: 1_000, max: 3_600_000 }),
   RATE_LIMIT_SENSITIVE_MAX: int(10, { min: 1, max: 1_000 }),
   RATE_LIMIT_SENSITIVE_WINDOW_MS: int(60_000, { min: 1_000, max: 3_600_000 }),
+  RATE_LIMIT_WALLET_NONCE_MAX: int(5, { min: 1, max: 1_000 }),
+  RATE_LIMIT_WALLET_NONCE_WINDOW_MS: int(3_600_000, { min: 1_000, max: 86_400_000 }),
+  RATE_LIMIT_WALLET_VERIFY_MAX: int(10, { min: 1, max: 1_000 }),
+  RATE_LIMIT_WALLET_VERIFY_WINDOW_MS: int(3_600_000, { min: 1_000, max: 86_400_000 }),
 
   // ── API versioning ─────────────────────────────────────────────────────
   SUPPORTED_API_VERSIONS: z.string().default('1,2'),

@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { BaseService } from '../../services/base.service';
-import { AppError, NotFoundError, UnauthorizedError, ValidationError } from '../../utils/errors';
+import { AppError, NotFoundError, UnauthorizedError, ValidationError, DuplicatePaymentError, ForbiddenError, InsufficientFundsError, InvalidCurrencyError, PaymentDeclinedError, PaymentNotFoundError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
 import { PaymentProvider, createPaymentProvider, resolveWebhookSecret, resolveWebhookToleranceSeconds } from '../../lib/payments/provider';
 import { isRetryableProviderError, retryOperation, RetryOptions } from '../../lib/payments/retry';
@@ -16,6 +16,7 @@ import {
   RefundResponse,
   WebhookResult,
 } from './charge.types';
+import { buildMultiCurrencyDetails } from './currency.utils';
 
 export interface ChargeServiceOptions {
   provider?: PaymentProvider;
@@ -57,13 +58,33 @@ export class ChargeService extends BaseService {
     return this.provider.name;
   }
 
-  /** Creates (or returns the existing) payment for an idempotency key. */
+  /**
+   * Creates (or returns the existing) payment for an idempotency key.
+   *
+   * #175 — No on-chain balance check is performed here. ChargeService processes
+   * tokenized card payments through an external provider (e.g. Stripe); there is
+   * no sender Stellar wallet and no on-chain balance to verify. The pre-flight
+   * balance check required by #175 applies only to Stellar-based tip flows in
+   * PaymentService.createTip(), where a wallet public key and getWalletBalance()
+   * are available. Card payment failures are handled by the provider and surfaced
+   * via webhook status transitions.
+   */
   async createPayment(userId: string, input: CreatePaymentInput, idempotencyKey: string): Promise<PaymentResponse> {
     return this.executeWithLogging('payments.create', async () => {
       const existing = await this.prisma.payment.findUnique({ where: { idempotencyKey }, include: { refunds: true } });
       if (existing) {
         if (existing.userId !== userId) {
-          throw new AppError(409, 'CONFLICT', 'Idempotency key already used by another user');
+          logger.warn({ userId, idempotencyKey, failureReason: 'idempotency_key_conflict' }, 'Payment creation rejected: idempotency key reused by different user');
+          throw new DuplicatePaymentError('Idempotency key already used by another user', { idempotencyKey });
+        }
+        if (existing.amount !== input.amount) {
+          logger.warn({ userId, idempotencyKey, failureReason: 'idempotency_key_conflict' }, 'Payment creation rejected: idempotency key reused with a different amount');
+          throw new DuplicatePaymentError('Idempotency key already used with a different amount', { idempotencyKey });
+        }
+        const incomingCreatorId = input.creatorId ?? null;
+        if (existing.creatorId !== incomingCreatorId) {
+          logger.warn({ userId, idempotencyKey, failureReason: 'idempotency_key_conflict' }, 'Payment creation rejected: idempotency key reused with a different creator');
+          throw new DuplicatePaymentError('Idempotency key already used with a different creator', { idempotencyKey });
         }
         return this.toResponse(existing);
       }
@@ -122,7 +143,8 @@ export class ChargeService extends BaseService {
         throw new NotFoundError('Payment');
       }
       if (userId && payment.userId !== userId) {
-        throw new AppError(403, 'FORBIDDEN', 'Payment belongs to another user');
+        logger.warn({ requestingUserId: userId, paymentId, failureReason: 'wrong_owner' }, 'Payment access denied: belongs to another user');
+        throw new ForbiddenError('Payment belongs to another user');
       }
       return this.toResponse(payment);
     });
@@ -174,9 +196,11 @@ export class ChargeService extends BaseService {
         throw new NotFoundError('Payment');
       }
       if (payment.userId !== userId) {
-        throw new AppError(403, 'FORBIDDEN', 'Payment belongs to another user');
+        logger.warn({ requestingUserId: userId, paymentId, failureReason: 'wrong_owner' }, 'Refund access denied: payment belongs to another user');
+        throw new ForbiddenError('Payment belongs to another user');
       }
       if (!isRefundablePaymentStatus(payment.status)) {
+        logger.warn({ userId, paymentId, paymentStatus: payment.status, failureReason: 'non_refundable_status' }, 'Refund rejected: payment status is not refundable');
         throw new ValidationError(`Payment in status "${payment.status}" cannot be refunded`);
       }
       if (!payment.providerRef) {
@@ -188,9 +212,11 @@ export class ChargeService extends BaseService {
       const amount = input.amount ?? remaining;
 
       if (amount <= 0) {
+        logger.warn({ userId, paymentId, alreadyRefunded, failureReason: 'nothing_to_refund' }, 'Refund rejected: nothing left to refund');
         throw new ValidationError('Nothing left to refund');
       }
       if (amount > remaining) {
+        logger.warn({ userId, paymentId, requested: amount, remaining, failureReason: 'refund_exceeds_balance' }, 'Refund rejected: exceeds refundable amount');
         throw new ValidationError(`Refund exceeds the refundable amount of ${remaining}`);
       }
 
@@ -245,11 +271,13 @@ export class ChargeService extends BaseService {
   async handleWebhook(providerName: string, rawBody: string, signature?: string): Promise<WebhookResult> {
     return this.executeWithLogging('payments.webhook', async () => {
       if (providerName !== this.provider.name && providerName !== 'stripe') {
+        logger.warn({ providerName, failureReason: 'unsupported_provider' }, 'Webhook rejected: unsupported provider');
         throw new ValidationError(`Unsupported payment provider "${providerName}"`);
       }
 
       const secret = this.webhookSecret ?? (this.provider.name === 'fake' ? 'fake-webhook-secret' : undefined);
       if (!secret) {
+        logger.error({ failureReason: 'webhook_secret_not_configured' }, 'Webhook rejected: secret not configured');
         throw new ValidationError('Webhook secret is not configured');
       }
 
@@ -340,6 +368,7 @@ export class ChargeService extends BaseService {
     updatedAt: Date;
     refunds?: Array<{ amount: number; status?: string }>;
   }): PaymentResponse {
+    const currencyDetails = buildMultiCurrencyDetails(payment.amount, payment.currency);
     return {
       id: payment.id,
       userId: payment.userId,
@@ -348,7 +377,12 @@ export class ChargeService extends BaseService {
       providerRef: payment.providerRef ?? null,
       method: payment.method as PaymentResponse['method'],
       amount: payment.amount,
-      currency: payment.currency,
+      currency: currencyDetails.currency,
+      currencyCode: currencyDetails.currencyCode,
+      currencySymbol: currencyDetails.currencySymbol,
+      formattedAmount: currencyDetails.formattedAmount,
+      exchangeRate: currencyDetails.exchangeRate,
+      exchangeRateInfo: currencyDetails.exchangeRateInfo,
       status: payment.status as PaymentStatus,
       description: payment.description ?? null,
       refundedAmount: this.sumRefunded(payment.refunds ?? []),
@@ -367,11 +401,17 @@ export class ChargeService extends BaseService {
     providerRef?: string | null;
     createdAt: Date;
   }): RefundResponse {
+    const currencyDetails = buildMultiCurrencyDetails(refund.amount, refund.currency);
     return {
       id: refund.id,
       paymentId: refund.paymentId,
       amount: refund.amount,
-      currency: refund.currency,
+      currency: currencyDetails.currency,
+      currencyCode: currencyDetails.currencyCode,
+      currencySymbol: currencyDetails.currencySymbol,
+      formattedAmount: currencyDetails.formattedAmount,
+      exchangeRate: currencyDetails.exchangeRate,
+      exchangeRateInfo: currencyDetails.exchangeRateInfo,
       status: refund.status,
       reason: refund.reason ?? null,
       providerRef: refund.providerRef ?? null,
