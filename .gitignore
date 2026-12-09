@@ -13,4 +13,3 @@ yarn-debug.log*
 .vscode/
 *.swp
 *.swo
-pnpm-lock.yaml
