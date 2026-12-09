@@ -9,7 +9,7 @@ install: ## Install the pinned dependencies
 	pnpm install --frozen-lockfile
 
 setup: ## Create local config, start services, migrate, and seed the database
-	@test -f .env.local || cp .env.example .env.local
+	@test -f env/.env.local || cp env/.env.example env/.env.local
 	$(MAKE) up
 	$(MAKE) migrate
 	$(MAKE) seed

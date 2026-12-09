@@ -28,7 +28,7 @@ Production-ready payment orchestration engine for Dorisio, built with Fastify, S
 pnpm install
 
 # Set up environment variables
-cp .env.example .env
+cp env/.env.example .env
 
 # Run database migrations
 pnpm run prisma:migrate
