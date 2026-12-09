@@ -1,9 +1,15 @@
 name: Backend CI
 
-# TEMPORARILY DISABLED DURING WAVE CONTRIBUTION PERIOD
-# To re-enable: restore the original on trigger below
 on:
-  workflow_dispatch: # Manual trigger only
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
 
 jobs:
   typecheck:
