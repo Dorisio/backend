@@ -5,7 +5,7 @@ import { QueryCache } from './query-cache';
 import { QueryLogger, normalizeQueryName } from './query-logger';
 import {
   prismaCacheHitsCounter,
-  prismaGacheMissesCounter,
+  prismaCacheMissesCounter,
   prismaQueryCount,
   prismaQueryDuration,
   prismaQueryRows,
@@ -389,7 +389,7 @@ export class PrismaPerformanceMonitor {
     };
     existing.cacheHits += 1;
     this.operations.set(key, existing);
-    prismaGacheHitsCounter.inc({
+    prismaCacheHitsCounter.inc({
       model: key.split('.')[0] ?? 'unknown',
       operation: key.split('.')[1] ?? key,
     });
@@ -403,7 +403,7 @@ export class PrismaPerformanceMonitor {
     const key = `${model}.${operation}`;
     const now = Date.now();
     const last = this.lastUnboundedWarn.get(key) ?? 0;
-    if (now - last < UNDOUNDED_READ_WARN_INTERVAL_MS) return;
+    if (now - last < UNBOUNDED_READ_WARN_INTERVAL_MS) return;
     this.lastUnboundedWarn.set(key, now);
     logger.warn({ model, operation }, 'Unbounded Prisma list read (no take)');
   }
@@ -444,7 +444,7 @@ export class PrismaPerformanceMonitor {
       maxDurationMs,
       operations,
       cache: {
-        entries: cacheStats.entries,
+        size: cacheStats.size,
         hits: cacheStats.hits,
         misses: cacheStats.misses,
         hitRate: cacheTotal > 0 ? cacheStats.hits / cacheTotal : 0,
@@ -510,9 +510,11 @@ export function createInstrumentedPrismaClient(): {
 /** Record a high-level service operation duration for the query performance report. */
 export function recordQueryMetric(timeOperation: string, durationMs: number): void {
   const monitorInstance = getPrismaPerformanceMonitor();
-  const stats = (monitorInstance as unknown as {
-    operations: Map<string, PrismaOperationStats>;
-  }).operations;
+  const stats = (
+    monitorInstance as unknown as {
+      operations: Map<string, PrismaOperationStats>;
+    }
+  ).operations;
   const existing = stats.get(timeOperation) ?? {
     count: 0,
     errors: 0,
@@ -535,9 +537,11 @@ export function recordQueryMetric(timeOperation: string, durationMs: number): vo
 /** Record a cache hit/miss from a service-level cache lookup. */
 export function recordCacheMetric(operation: string, hit: boolean): void {
   const monitorInstance = getPrismaPerformanceMonitor();
-  const stats = (monitorInstance as unknown as {
-    operations: Map<string, PrismaOperationStats>;
-  }).operations;
+  const stats = (
+    monitorInstance as unknown as {
+      operations: Map<string, PrismaOperationStats>;
+    }
+  ).operations;
   const existing = stats.get(operation) ?? {
     count: 0,
     errors: 0,

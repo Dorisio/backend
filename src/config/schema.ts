@@ -154,6 +154,22 @@ export const EnvSchemaObject = z.object({
   DB_LEAK_DETECTION_TIMEOUT_MS: int(30_000, { min: 1_000, max: 300_000 }),
   DB_CIRCUIT_BREAKER_FAILURES: int(5, { min: 1, max: 100 }),
   DB_CIRCUIT_BREAKER_RESET_MS: int(10_000, { min: 100, max: 600_000 }),
+  DB_SSL_MODE: z
+    .enum(['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'])
+    .default('prefer'),
+  DB_SSL_REJECT_UNAUTHORIZED: bool(true),
+  DB_SSL_CA: optionalString,
+  DB_SSL_CERT: optionalString,
+  DB_SSL_KEY: optionalString,
+  DB_SSL_SERVERNAME: optionalString,
+  BACKUP_VERIFICATION_ENABLED: bool(false),
+  BACKUP_VERIFICATION_CRON: z.string().default('0 3 * * 0'),
+  BACKUP_VERIFICATION_TIMEOUT_MS: int(300_000, { min: 1_000, max: 3_600_000 }),
+  BACKUP_VERIFICATION_MAX_RESTORE_MS: int(120_000, { min: 1_000, max: 3_600_000 }),
+  BACKUP_DIRECTORY: z.string().default('./private/backups'),
+  BACKUP_SECONDARY_DIRECTORY: z.string().default('./private/backups-secondary'),
+  BACKUP_ENCRYPTION_KEY: optionalString,
+  BACKUP_VERIFICATION_HISTORY_PATH: z.string().default('./private/backup-verification.jsonl'),
 
   // ── Circuit breakers (external services) ──────────────────────────────
   CIRCUIT_BREAKER_FAILURE_THRESHOLD: num(0.5, { min: 0, max: 1 }),
@@ -229,14 +245,8 @@ export const EnvSchemaObject = z.object({
   VERIFICATION_DOCUMENT_STORAGE_PATH: z.string().default('./private/verification-documents'),
   SENDGRID_API_KEY: optionalString,
   EMAIL_FROM: optionalEmail,
-  // ── Email ──────────────────────────────────────────────────────────────
-  FRONTEND_URL: z.string().default('http://localhost:3000'),
-  VERIFICATION_DOCUMENT_STORAGE_PATH: z.string().default('./private/verification-documents'),
-  SENDGRID_API_KEY: optionalString,
-  EMAIL_FROM: optionalEmail,
 
   // ── HTTP surface ───────────────────────────────────────────────────────
-  RESPONSE_CACHE_CONTROL: z.string().default('private, no-cache'),
   // Reverse proxy trust: false | number of hops | comma separated CIDR list.
   TRUST_PROXY: z.string().default('false'),
   CORS_ORIGINS: optionalString,
@@ -271,6 +281,35 @@ export const EnvSchemaObject = z.object({
   GRAPHQL_ENABLED: bool(true),
   GRAPHQL_MAX_DEPTH: int(10, { min: 1, max: 100 }),
   GRAPHQL_MAX_COMPLEXITY: int(1_000, { min: 1, max: 100_000 }),
+
+  // ── Media storage, scanning, processing ─────────────────────────────
+  MEDIA_STORAGE: z.enum(['s3', 'local']).default('local'),
+  MEDIA_LOCAL_ROOT: z.string().default('./private/media'),
+  MEDIA_S3_BUCKET: optionalString,
+  MEDIA_S3_REGION: optionalString,
+  MEDIA_S3_ACCESS_KEY_ID: optionalString,
+  MEDIA_S3_SECRET_ACCESS_KEY: optionalString,
+  MEDIA_S3_SESSION_TOKEN: optionalString,
+  MEDIA_S3_ENDPOINT: optionalString,
+  MEDIA_S3_FORCE_PATH_STYLE: bool(false),
+  MEDIA_STORAGE_TIMEOUT_MS: int(30_000, { min: 1_000, max: 300_000 }),
+  MEDIA_SCANNER: z.enum(['none', 'clamav']).default('none'),
+  CLAMAV_HOST: optionalString,
+  CLAMAV_PORT: optionalNum({ min: 1, max: 65_535 }),
+  CLAMAV_TIMEOUT_MS: optionalNum({ min: 1_000, max: 300_000 }),
+  MEDIA_PROCESSOR: z.enum(['none', 'ffmpeg']).default('none'),
+  MEDIA_TRANSCODE_VIDEO: bool(false),
+  MEDIA_FFMPEG_PATH: optionalString,
+  MEDIA_FFPROBE_PATH: optionalString,
+  MEDIA_MAX_IMAGE_BYTES: int(10_000_000, { min: 100_000, max: 1_000_000_000 }),
+  MEDIA_MAX_VIDEO_BYTES: int(500_000_000, { min: 1_000_000, max: 5_000_000_000 }),
+  MEDIA_DEFAULT_QUOTA_BYTES: int(1_000_000_000, { min: 100_000_000, max: 100_000_000_000 }),
+  MEDIA_UPLOAD_TTL_SECONDS: int(3_600, { min: 60, max: 86_400 }),
+  MEDIA_CDN_BASE_URL: optionalString,
+  MEDIA_UPLOAD_MODE: z.enum(['direct', 'proxy']).default('direct'),
+
+  // ── Internal services ──────────────────────────────────────────────
+  INTERNAL_SERVICE_API_KEYS: optionalString,
 
   // ── Feature flags (see src/config/features.ts) ─────────────────────────
   // Defaults are environment-aware; src/config/features.ts resolves them and
