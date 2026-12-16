@@ -1,0 +1,126 @@
+/**
+ * Scheduled CRON jobs for background tasks.
+ */
+
+import CronParser from 'cron-parser';
+import { PrismaClient } from '@prisma/client';
+import { logger } from '../utils/logger';
+import { cleanupVerificationDocuments } from './verification-document-cleanup';
+
+export interface CronJob {
+  name: string;
+  schedule: string; // cron expression
+  handler: () => Promise<void>;
+}
+
+class CronJobScheduler {
+  private jobs: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private prisma: PrismaClient;
+
+  constructor(prisma: PrismaClient) {
+    this.prisma = prisma;
+  }
+
+  /**
+   * Calculate delay in ms until next cron execution.
+   */
+  private getNextDelay(cronExpression: string): number {
+    try {
+      const interval = CronParser.parseExpression(cronExpression);
+      const nextDate = interval.next().toDate();
+      const now = new Date();
+      return Math.max(0, nextDate.getTime() - now.getTime());
+    } catch (error) {
+      logger.error(`Invalid cron expression: ${cronExpression}`, error);
+      return 0;
+    }
+  }
+
+  /**
+   * Schedule a cron job.
+   */
+  schedule(job: CronJob): void {
+    if (this.jobs.has(job.name)) {
+      logger.warn(`Job "${job.name}" is already scheduled`);
+      return;
+    }
+
+    const executeJob = async () => {
+      const startTime = Date.now();
+      logger.info(`Starting cron job: ${job.name}`);
+
+      try {
+        await job.handler();
+        const duration = Date.now() - startTime;
+        logger.info(`Cron job completed: ${job.name} (${duration}ms)`);
+      } catch (error) {
+        const duration = Date.now() - startTime;
+        logger.error(`Cron job failed: ${job.name} (${duration}ms)`, error);
+      }
+
+      // Schedule next execution
+      const delay = this.getNextDelay(job.schedule);
+      const timer = setTimeout(executeJob, delay);
+      this.jobs.set(job.name, timer);
+    };
+
+    // Initial schedule
+    const delay = this.getNextDelay(job.schedule);
+    const timer = setTimeout(executeJob, delay);
+    this.jobs.set(job.name, timer);
+
+    logger.info(`Scheduled cron job: ${job.name} (next in ${delay}ms)`);
+  }
+
+  /**
+   * Unschedule a cron job.
+   */
+  unschedule(jobName: string): void {
+    const timer = this.jobs.get(jobName);
+    if (timer) {
+      clearTimeout(timer);
+      this.jobs.delete(jobName);
+      logger.info(`Unscheduled cron job: ${jobName}`);
+    }
+  }
+
+  /**
+   * Stop all scheduled jobs.
+   */
+  stopAll(): void {
+    for (const [name, timer] of this.jobs.entries()) {
+      clearTimeout(timer);
+      logger.info(`Stopped cron job: ${name}`);
+    }
+    this.jobs.clear();
+  }
+
+  /**
+   * Get all scheduled jobs.
+   */
+  getJobs(): string[] {
+    return Array.from(this.jobs.keys());
+  }
+}
+
+export function createCronJobScheduler(prisma: PrismaClient): CronJobScheduler {
+  return new CronJobScheduler(prisma);
+}
+
+/**
+ * Initialize default cron jobs.
+ */
+export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobScheduler> {
+  const scheduler = createCronJobScheduler(prisma);
+
+  // Weekly verification document cleanup (every Sunday at 2 AM)
+  scheduler.schedule({
+    name: 'verify-document-cleanup',
+    schedule: '0 2 * * 0',
+    handler: async () => {
+      await cleanupVerificationDocuments(prisma);
+    },
+  });
+
+  return scheduler;
+}
