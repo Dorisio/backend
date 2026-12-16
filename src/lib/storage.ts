@@ -5,7 +5,6 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ErrnoException } from 'node:util';
 import { logger } from '../utils/logger';
 
 export interface StorageAdapter {
@@ -25,7 +24,8 @@ class LocalStorageAdapter implements StorageAdapter {
       await fs.unlink(filePath);
       logger.debug(`Deleted local file: ${storageKey}`);
     } catch (error) {
-      if ((error as ErrnoException).code === 'ENOENT') {
+      const err = error as { code?: string };
+      if (err.code === 'ENOENT') {
         logger.warn(`File not found during cleanup: ${storageKey}`);
       } else {
         throw error;
