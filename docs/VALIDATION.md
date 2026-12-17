@@ -52,6 +52,41 @@ step — the schema remains the authority on what is valid.
 
 Schema internals are never echoed to clients.
 
+## Request body size limits
+
+Before any body is buffered, Fastify rejects it when it is larger than the
+route's limit. The app-wide default is 1 MB (`REQUEST_BODY_LIMIT_BYTES`); a
+route that legitimately carries a bigger payload opts into a larger limit of
+its own. Every limit lives in `src/config/body-limit.ts` — that is the only
+place where they are decided.
+
+An oversized body is answered with `413` and the canonical error code, so
+clients never see a framework-internal code:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "PAYLOAD_TOO_LARGE",
+    "message": "The request payload is too large",
+    "details": { "limitBytes": 1048576 }
+  },
+  "timestamp": "2026-09-24T12:00:00.000Z"
+}
+```
+
+`details.limitBytes` is the limit that applied to the route, so a client can
+size its request without guessing. Rejections are logged (with the limit) and
+counted in the `dorisio_errors_total` metric under the `PAYLOAD_TOO_LARGE`
+code, which makes a burst of them alertable.
+
+| Route                                    | Limit                                    |
+| ---------------------------------------- | ---------------------------------------- |
+| all routes (default)                     | `REQUEST_BODY_LIMIT_BYTES` (1 MB)        |
+| `PUT /api/v1/media/uploads/:id/content`  | `MEDIA_UPLOAD_BODY_LIMIT_BYTES` (100 MB) |
+| `PUT /api/v1/users/avatar`               | 8 MB                                     |
+| `POST /api/v1/creators/verification-requests` | 70 MB                               |
+
 ## Stellar rules
 
 | Rule             | Constraint                                              |

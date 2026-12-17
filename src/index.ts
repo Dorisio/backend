@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
+import { DEFAULT_BODY_LIMIT_BYTES } from './config/body-limit';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -9,6 +10,19 @@ import { emailChangeRoutes } from './routes/email-change';
 
 const app = Fastify({
   logger: true,
+  bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
+});
+
+app.setErrorHandler((error, _request, reply) => {
+  if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+    return reply.status(413).send({
+      error: 'PAYLOAD_TOO_LARGE',
+      message: 'The request payload is too large',
+    });
+  }
+  return reply.status(error.statusCode && error.statusCode >= 400 ? error.statusCode : 500).send({
+    error: error.message,
+  });
 });
 
 // Health check route
