@@ -357,6 +357,7 @@ model AuthAttempt {
 
   @@index([ipAddress, action, createdAt])
   @@index([email, action, createdAt])
+  @@index([createdAt])
 }
 
 model BlacklistedToken {
