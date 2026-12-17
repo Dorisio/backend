@@ -39,8 +39,23 @@ model User {
   referrals           Referral[]            @relation("RefereeUser")
   referralCommissions ReferralCommission[]  @relation("ReferrerUser")
   scheduledDeletions  ScheduledAccountDeletion[]
+  pendingEmailChanges PendingEmailChange[]
   filedReports        Report[]              @relation("FiledReports")
   appeals             ReportAppeal[]        @relation("ReportAppeals")
+}
+
+model PendingEmailChange {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String
+  tokenHash String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
+  @@index([email, expiresAt])
 }
 
 model TwoFactorAuth {
