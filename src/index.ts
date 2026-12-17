@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
+import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
+import { creatorDiscoveryRoutes } from './routes/creators-discover';
 
 const app = Fastify({
   logger: true,
@@ -21,6 +23,9 @@ app.get('/readiness', async () => {
     timestamp: new Date().toISOString(),
   };
 });
+
+// Public creator discovery feed
+app.register(creatorDiscoveryRoutes(new PrismaClient()));
 
 // Start server
 const start = async () => {
