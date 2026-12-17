@@ -203,6 +203,7 @@ model CreatorVerificationRequest {
   @@index([status, createdAt])
   @@index([creatorId, createdAt])
   @@index([expiresAt])
+  @@index([status, expiresAt])
 }
 
 model CreatorVerificationDocument {

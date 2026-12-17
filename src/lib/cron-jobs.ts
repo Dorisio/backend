@@ -6,6 +6,7 @@ import CronParser from 'cron-parser';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
 import { cleanupVerificationDocuments } from './verification-document-cleanup';
+import { expireVerificationRequests } from './verification-request-expiry';
 
 export interface CronJob {
   name: string;
@@ -119,6 +120,15 @@ export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobS
     schedule: '0 2 * * 0',
     handler: async () => {
       await cleanupVerificationDocuments(prisma);
+    },
+  });
+
+  // Every 6 hours: expire stale verification requests
+  scheduler.schedule({
+    name: 'verify-request-expiry',
+    schedule: '0 */6 * * *',
+    handler: async () => {
+      await expireVerificationRequests(prisma);
     },
   });
 
