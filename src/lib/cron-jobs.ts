@@ -5,6 +5,10 @@
 import CronParser from 'cron-parser';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
+import { cleanupAuthAttempts } from './auth-attempt-cleanup';
+import { cleanupBlacklistedTokens } from './blacklisted-token-cleanup';
+import { processSubscriptionCharges } from './subscription-charge-processor';
+import { cleanupTipMedia } from './tip-media-cleanup';
 import { cleanupVerificationDocuments } from './verification-document-cleanup';
 import { expireVerificationRequests } from './verification-request-expiry';
 import { cleanupAuditRetention, processScheduledAccountDeletions } from './retention-cleanup';
@@ -133,19 +137,39 @@ export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobS
     },
   });
 
+  // Every 6 hours: process due recurring subscriptions
   scheduler.schedule({
-    name: 'audit-retention-cleanup',
-    schedule: '0 3 * * 0',
+    name: 'subscription-charge-processing',
+    schedule: '0 */6 * * *',
     handler: async () => {
-      await cleanupAuditRetention(prisma);
+      await processSubscriptionCharges(prisma);
     },
   });
 
+  // Every 6 hours: remove expired blacklist entries
   scheduler.schedule({
-    name: 'scheduled-account-deletion',
+    name: 'blacklisted-token-cleanup',
     schedule: '0 */6 * * *',
     handler: async () => {
-      await processScheduledAccountDeletions(prisma);
+      await cleanupBlacklistedTokens(prisma);
+    },
+  });
+
+  // Every hour: remove expired and orphaned tip media
+  scheduler.schedule({
+    name: 'tip-media-cleanup',
+    schedule: '0 * * * *',
+    handler: async () => {
+      await cleanupTipMedia(prisma);
+    },
+  });
+
+  // Daily at 2 AM: remove auth attempts older than 90 days
+  scheduler.schedule({
+    name: 'auth-attempt-cleanup',
+    schedule: '0 2 * * *',
+    handler: async () => {
+      await cleanupAuthAttempts(prisma);
     },
   });
 

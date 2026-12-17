@@ -2,6 +2,10 @@ import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
+import { webhookRoutes } from './routes/webhooks-incoming';
+import { assetsRoutes } from './routes/assets';
+import { refundRoutes } from './routes/refunds';
+import { emailChangeRoutes } from './routes/email-change';
 
 const app = Fastify({
   logger: true,
@@ -26,6 +30,10 @@ app.get('/readiness', async () => {
 
 // Public creator discovery feed
 app.register(creatorDiscoveryRoutes(new PrismaClient()));
+app.register(webhookRoutes(new PrismaClient()));
+app.register(assetsRoutes(new PrismaClient()));
+app.register(refundRoutes(new PrismaClient()));
+app.register(emailChangeRoutes(new PrismaClient()));
 
 // Start server
 const start = async () => {
