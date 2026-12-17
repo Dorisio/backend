@@ -6,6 +6,7 @@ import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
 import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
+import { teamRoutes } from './routes/teams';
 
 const app = Fastify({
   logger: true,
@@ -34,6 +35,7 @@ app.register(webhookRoutes(new PrismaClient()));
 app.register(assetsRoutes(new PrismaClient()));
 app.register(refundRoutes(new PrismaClient()));
 app.register(emailChangeRoutes(new PrismaClient()));
+app.register(teamRoutes(new PrismaClient()));
 
 // Start server
 const start = async () => {
