@@ -11,6 +11,7 @@ import { processSubscriptionCharges } from './subscription-charge-processor';
 import { cleanupTipMedia } from './tip-media-cleanup';
 import { cleanupVerificationDocuments } from './verification-document-cleanup';
 import { expireVerificationRequests } from './verification-request-expiry';
+import { cleanupAuditRetention, processScheduledAccountDeletions } from './retention-cleanup';
 
 export interface CronJob {
   name: string;
