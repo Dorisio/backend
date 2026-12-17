@@ -8,6 +8,7 @@ import path from 'node:path';
 import { logger } from '../utils/logger';
 
 export interface StorageAdapter {
+  put?(storageKey: string, content: string): Promise<void>;
   delete(storageKey: string): Promise<void>;
 }
 
@@ -32,10 +33,19 @@ class LocalStorageAdapter implements StorageAdapter {
       }
     }
   }
+
+  async put(storageKey: string, content: string): Promise<void> {
+    const filePath = path.join(this.basePath, storageKey);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, content, 'utf8');
+  }
 }
 
 class _S3StorageAdapter implements StorageAdapter {
   // S3 adapter placeholder - implement when S3 client is available
+  async put(_storageKey: string, _content: string): Promise<void> {
+    logger.info(`[S3 Placeholder] Would archive: ${_storageKey}`);
+  }
   async delete(_storageKey: string): Promise<void> {
     logger.info(`[S3 Placeholder] Would delete: ${_storageKey}`);
   }
