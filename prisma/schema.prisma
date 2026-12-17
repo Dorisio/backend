@@ -80,6 +80,7 @@ model TwoFactorEvent {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model Role {
@@ -138,6 +139,7 @@ model RoleChange {
 
   @@index([actorId, createdAt])
   @@index([targetId, createdAt])
+  @@index([createdAt])
 }
 
 model Creator {
@@ -526,6 +528,7 @@ model PaymentEvent {
   createdAt DateTime @default(now())
 
   @@index([paymentId])
+  @@index([paymentId, createdAt])
   @@index([type])
 }
 

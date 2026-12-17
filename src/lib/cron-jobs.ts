@@ -7,6 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
 import { cleanupVerificationDocuments } from './verification-document-cleanup';
 import { expireVerificationRequests } from './verification-request-expiry';
+import { cleanupAuditRetention, processScheduledAccountDeletions } from './retention-cleanup';
 
 export interface CronJob {
   name: string;
@@ -129,6 +130,22 @@ export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobS
     schedule: '0 */6 * * *',
     handler: async () => {
       await expireVerificationRequests(prisma);
+    },
+  });
+
+  scheduler.schedule({
+    name: 'audit-retention-cleanup',
+    schedule: '0 3 * * 0',
+    handler: async () => {
+      await cleanupAuditRetention(prisma);
+    },
+  });
+
+  scheduler.schedule({
+    name: 'scheduled-account-deletion',
+    schedule: '0 */6 * * *',
+    handler: async () => {
+      await processScheduledAccountDeletions(prisma);
     },
   });
 
