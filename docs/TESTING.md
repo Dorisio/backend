@@ -1,31 +1,62 @@
-# Testing guide
+# Testing Guide
 
-## Local checks
+This project uses a lightweight, minimal testing scaffold. Tests are organized by feature and kept simple to allow fast feedback and clear maintenance.
 
-The Makefile mirrors the repository checks:
+## Quick Start
+
+Run tests:
 
 ```bash
-make format-check
-make lint
-make type-check
-make test
+pnpm test:run              # Run once
+pnpm test:watch           # Watch mode
 ```
 
-`make test` runs Vitest once. Use `pnpm test:watch` while developing. Run a
-focused test with `pnpm vitest run path/to/file.test.ts`.
+## Test Structure
 
-## Test layers
+```
+src/
+├── utils/errors.test.ts         # Utility tests
+├── routes/health.test.ts        # Route/integration tests
+└── [domain]/[feature].test.ts   # Feature tests (as needed)
+```
 
-- Unit tests cover services, validation, middleware, configuration, and
-  utilities. They should not require PostgreSQL, Redis, or network access.
-- Integration tests live under `src/**/__tests__/integration` and exercise
-  routes with real application wiring. Start the Compose dependencies first.
-- Prisma tests validate schema, migration, index, and concurrency invariants.
+## Writing Tests
 
-## Before opening a pull request
+Minimal example:
 
-1. Add or update a focused test for every behavior change.
-2. Run the focused test while iterating.
-3. Run `make format-check`, `make lint`, `make type-check`, and `make test`.
-4. If a test needs an external dependency, document the required service and
-   keep a deterministic unit-test path with mocks.
+```typescript
+import { describe, it, expect } from 'vitest';
+
+describe('Feature Name', () => {
+  it('does something', () => {
+    expect(true).toBe(true);
+  });
+});
+```
+
+## Conventions
+
+- **File naming**: `*.test.ts` (Vitest discovers these automatically)
+- **Location**: Colocate with the code or in the same directory
+- **Scope**: One logical operation per test
+- **Assertions**: Use `expect()` from Vitest
+- **No async complexity**: Keep tests simple; use real services in integration tests only
+
+## CI Integration
+
+Tests run as part of GitHub Actions CI:
+
+- `pnpm test:run` runs all tests
+- Coverage reports are generated and uploaded
+- Tests must pass before merge
+
+## Growing the Test Suite
+
+As the backend grows:
+
+1. Add tests near the code they verify
+2. Keep tests focused on behavior, not implementation
+3. Remove tests that no longer add value
+4. Use fixtures or factories only if truly needed
+
+For more information, see [Vitest docs](https://vitest.dev/).

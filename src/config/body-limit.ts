@@ -8,9 +8,8 @@
  *
  * The limit is enforced by Fastify itself: it rejects a body larger than the
  * limit with `FST_ERR_CTP_BODY_TOO_LARGE` (HTTP 413) before the body is
- * buffered, so an oversized payload never reaches a handler. The error handler
- * maps that onto the canonical `PAYLOAD_TOO_LARGE` error code (see
- * `src/middleware/error-handler.ts`).
+ * buffered, so an oversized payload never reaches a handler. The application
+ * error handler maps it onto the canonical `PAYLOAD_TOO_LARGE` response code.
  */
 
 import { config } from './env';
@@ -30,17 +29,3 @@ export const DEFAULT_BODY_LIMIT_BYTES = config.REQUEST_BODY_LIMIT_BYTES;
  * video size must raise this limit accordingly.
  */
 export const MEDIA_UPLOAD_BODY_LIMIT_BYTES = config.MEDIA_UPLOAD_BODY_LIMIT_BYTES;
-
-/**
- * Limit for the avatar upload route (`PUT /api/v1/users/avatar`).
- *
- * A 5MB image expands to ~6.7MB as a base64 data URL, above the 1MB default.
- */
-export const AVATAR_UPLOAD_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
-
-/**
- * Limit for the creator verification route
- * (`POST /api/v1/creators/verification-requests`), which accepts up to five
- * base64-encoded documents (PDF/JPEG/PNG) in one request.
- */
-export const VERIFICATION_UPLOAD_BODY_LIMIT_BYTES = 70 * 1024 * 1024;

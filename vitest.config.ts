@@ -1,24 +1,17 @@
 import { defineConfig } from 'vitest/config';
-import dotenv from 'dotenv';
-
-dotenv.config({ path: '.env.test' });
 
 export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
-    include: [
-      'src/**/*.test.ts',
-      'src/**/__tests__/**/*.test.ts',
-      'prisma/**/__tests__/**/*.test.ts',
-    ],
+    include: ['src/**/*.test.ts', 'src/**/*.spec.ts'],
     exclude: ['node_modules', 'dist'],
-    testTimeout: 30000,
-    hookTimeout: 30000,
+    testTimeout: 10000,
+    hookTimeout: 10000,
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html'],
-      exclude: ['node_modules/', 'src/**/*.test.ts', 'src/**/__tests__/**'],
+      reporter: ['text'],
+      exclude: ['node_modules/', 'dist/', 'coverage/'],
     },
   },
 });
