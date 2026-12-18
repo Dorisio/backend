@@ -203,11 +203,18 @@ model Creator {
   @@unique([username], map: "uniq_creator_username")
 }
 
+enum VerificationRequestStatus {
+  submitted
+  approved
+  rejected
+  expired
+}
+
 model CreatorVerificationRequest {
   id           String                        @id @default(cuid())
   creatorId    String
   creator      Creator                       @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  status       String                        @default("submitted") // submitted | approved | rejected | expired
+  status       VerificationRequestStatus     @default(submitted) // submitted | approved | rejected | expired
   statement    String?
   reviewerId   String?
   reviewedAt   DateTime?
@@ -273,6 +280,17 @@ model Wallet {
   @@index([userId, verified])
 }
 
+enum TipStatus {
+  pending
+  processing
+  confirmed
+  completed
+  succeeded
+  failed
+  refunded
+  canceled
+}
+
 model Tip {
   id         String @id @default(cuid())
   fromUserId String
@@ -289,7 +307,7 @@ model Tip {
   assetDecimals Int           @default(7)
   message       String?
 
-  status          String  @default("pending")
+  status          TipStatus @default(pending)
   transactionHash String? @unique
   // Optimistic locking guard: every status write must match the version it
   // read and increments it, so concurrent confirmations cannot both succeed.
@@ -475,6 +493,12 @@ model WebhookNonce {
   @@index([nonce]) // Fast lookup for replay detection
 }
 
+enum WebhookEventStatus {
+  pending
+  delivered
+  failed
+}
+
 model WebhookEvent {
   id        String  @id @default(cuid())
   webhookId String
@@ -482,7 +506,7 @@ model WebhookEvent {
 
   eventType String // tip.created, tip.confirmed, etc.
   payload   String // JSON payload
-  status    String  @default("pending") // pending, delivered, failed
+  status    WebhookEventStatus @default(pending) // pending, delivered, failed
   attempts  Int     @default(0)
   lastError String?
 
@@ -502,6 +526,18 @@ model WebhookEvent {
 
 // A payment processed by an external provider (Stripe et al). Raw card data is
 // never stored — only provider references and tokenized intent ids.
+enum PaymentStatus {
+  pending
+  requires_action
+  processing
+  succeeded
+  failed
+  canceled
+  refunded
+  partially_refunded
+  disputed
+}
+
 model Payment {
   id             String @id @default(cuid())
   idempotencyKey String @unique
@@ -517,7 +553,7 @@ model Payment {
   providerRef String? // provider payment intent reference
   amount      Float
   currency    String  @default("USD")
-  status      String  @default("pending") // pending, requires_action, processing, succeeded, failed, canceled, refunded, partially_refunded, disputed
+  status      PaymentStatus @default(pending) // pending, requires_action, processing, succeeded, failed, canceled, refunded, partially_refunded, disputed
   description String?
   metadata    Json?
 
@@ -573,22 +609,10 @@ model AuditLog {
   @@index([timestamp])
 }
 
-model SecurityEvent {
-  id          String   @id @default(cuid())
-  userId      String?
-  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  eventType   String
-  description String
-  ip          String?
-  userAgent   String?
-  severity    String   @default("info") // info, warning, critical
-  metadata    Json?
-  timestamp   DateTime @default(now())
-
-  @@index([userId, timestamp])
-  @@index([eventType, timestamp])
-  @@index([ip, timestamp])
-  @@index([timestamp])
+enum RefundStatus {
+  pending
+  succeeded
+  failed
 }
 
 model Refund {
@@ -598,9 +622,9 @@ model Refund {
   idempotencyKey String  @unique
 
   amount      Float
-  currency    String  @default("USD")
+  currency    String       @default("USD")
   reason      String?
-  status      String  @default("pending") // pending, succeeded, failed
+  status      RefundStatus @default(pending) // pending, succeeded, failed
   providerRef String?
 
   createdAt DateTime @default(now())
@@ -719,6 +743,13 @@ model ReferralCode {
 
 // A single referral event: a new user who signed up via a referral code.
 // One referee -> one referral record.
+enum ReferralStatus {
+  pending
+  converted
+  rewarded
+  fraud
+}
+
 model Referral {
   id             String       @id @default(cuid())
   referralCodeId String
@@ -732,7 +763,7 @@ model Referral {
   depth     Int @default(1)
 
   // Lifecycle: pending → converted → rewarded | fraud
-  status    String @default("pending")  // pending, converted, rewarded, fraud
+  status    ReferralStatus @default(pending)  // pending, converted, rewarded, fraud
 
   // When the referee completed the qualifying action (e.g. first confirmed tip)
   convertedAt DateTime?
@@ -753,6 +784,12 @@ model Referral {
 
 // A commission earned by a referrer when their referee's tip is confirmed.
 // Multiple commissions may exist per referral (one per qualifying tip).
+enum ReferralCommissionStatus {
+  pending
+  paid
+  failed
+}
+
 model ReferralCommission {
   id         String   @id @default(cuid())
   referralId String
@@ -771,7 +808,7 @@ model ReferralCommission {
   currency       String  @default("XLM")
 
   // pending → paid | failed
-  status     String @default("pending")
+  status     ReferralCommissionStatus @default(pending)
   paidAt     DateTime?
   failReason String?
 
@@ -833,6 +870,22 @@ model PayoutStatusLog {
 // Media attached to tip messages (#64). The row exists before the bytes do (it is
 // the upload reservation), becomes `ready` once the file has been verified and
 // scanned, and is attached to a tip by setting `tipId` at tip creation time.
+enum TipMediaStatus {
+  pending
+  uploaded
+  scanning
+  ready
+  rejected
+  failed
+}
+
+enum TipMediaProcessingStatus {
+  pending
+  done
+  skipped
+  failed
+}
+
 model TipMedia {
   id     String @id @default(cuid())
   userId String
@@ -842,7 +895,7 @@ model TipMedia {
   tip   Tip?    @relation(fields: [tipId], references: [id], onDelete: Cascade)
 
   kind   String // image, video
-  status String @default("pending") // pending, uploaded, scanning, ready, rejected, failed
+  status TipMediaStatus @default(pending) // pending, uploaded, scanning, ready, rejected, failed
 
   mimeType   String
   fileName   String
@@ -855,7 +908,7 @@ model TipMedia {
   // Derived renditions (preview/optimized/thumbnail) with their keys and sizes.
   derivatives     Json   @default("[]")
 
-  processingStatus String  @default("pending") // pending, done, skipped, failed
+  processingStatus TipMediaProcessingStatus @default(pending) // pending, done, skipped, failed
   processingError  String?
 
   scanner         String?
@@ -1192,6 +1245,19 @@ model SubscriptionCharge {
 // An abuse report filed against a tip, a user or a creator. It is triaged
 // automatically, investigated by an admin and resolved with a recorded
 // decision; the resolution text and decision stay on the row forever.
+enum ReportStatus {
+  reported
+  investigating
+  resolved
+  dismissed
+}
+
+enum ReportAppealStatus {
+  pending
+  accepted
+  rejected
+}
+
 model Report {
   id         String @id @default(cuid())
   reporterId String
@@ -1204,7 +1270,7 @@ model Report {
   reason     String
   details    String?
 
-  status   String @default("reported") // reported, investigating, resolved, dismissed
+  status   ReportStatus @default(reported) // reported, investigating, resolved, dismissed
   decision String @default("none") // none, approved, denied
 
   priority     String @default("normal") // low, normal, high, urgent
@@ -1245,7 +1311,7 @@ model ReportAppeal {
   appellantId String
   appellant   User   @relation("ReportAppeals", fields: [appellantId], references: [id], onDelete: Cascade)
   message     String
-  status      String    @default("pending") // pending, accepted, rejected
+  status      ReportAppealStatus @default(pending) // pending, accepted, rejected
   notes       String?
   reviewedBy  String?
   reviewedAt  DateTime?
