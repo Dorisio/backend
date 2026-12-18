@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { config } from './config/env';
+import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
@@ -54,6 +56,9 @@ app.register(emailChangeRoutes(new PrismaClient()));
 app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
 app.register(platformRoutes(prisma));
+if (config.GRAPHQL_ENABLED) {
+  app.register(graphqlPlugin);
+}
 
 // Start server
 const start = async () => {
