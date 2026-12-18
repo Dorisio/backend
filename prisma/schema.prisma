@@ -42,6 +42,7 @@ model User {
   pendingEmailChanges PendingEmailChange[]
   filedReports        Report[]              @relation("FiledReports")
   appeals             ReportAppeal[]        @relation("ReportAppeals")
+  securityEvents      SecurityEvent[]
 }
 
 model PendingEmailChange {
