@@ -10,7 +10,7 @@ import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { requireAdmin, resolveActor } from '../utils/actor';
 import { logger } from '../utils/logger';
-import { validateWhitelistedAsset } from '../lib/stellar/validation';
+import { getMediaUploadBodyLimitBytes } from '../lib/body-limit';
 
 const execFileAsync = promisify(execFile);
 const MAX_MEDIA_PER_TIP = 4;
@@ -822,7 +822,10 @@ export function tipMediaRoutes(prisma: MediaPrisma, options: MediaRouteOptions =
   const now = options.now ?? (() => new Date());
 
   return async (app: FastifyInstance) => {
-    app.post('/api/v1/media/upload', async (request, reply) => {
+    app.post(
+      '/api/v1/media/upload',
+      { bodyLimit: getMediaUploadBodyLimitBytes() },
+      async (request, reply) => {
       const actor = await resolveActor(prisma, request, reply);
       if (!actor) return reply;
       const body = (request.body ?? {}) as Record<string, any>;
@@ -932,7 +935,10 @@ export function tipMediaRoutes(prisma: MediaPrisma, options: MediaRouteOptions =
         .send(completed.payload);
     });
 
-    app.put('/api/v1/media/:mediaId/content', async (request, reply) => {
+    app.put(
+      '/api/v1/media/:mediaId/content',
+      { bodyLimit: getMediaUploadBodyLimitBytes() },
+      async (request, reply) => {
       const actor = await resolveActor(prisma, request, reply);
       if (!actor) return reply;
       const { mediaId } = request.params as { mediaId: string };
