@@ -1,7 +1,10 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { config } from './config/env';
+import { parseTrustProxy } from './config/rate-limit';
 import { logger } from './utils/logger';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
+import { registerRateLimit } from './lib/rate-limit';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -9,6 +12,8 @@ import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
+import { walletRoutes } from './routes/wallets';
+import { payoutRoutes } from './routes/payouts';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -24,10 +29,12 @@ import {
 
 const app = Fastify({
   logger: true,
+  trustProxy: parseTrustProxy(config.TRUST_PROXY),
   bodyLimit: getRequestBodyLimitBytes(),
 });
 
 registerBodyLimitErrorHandler(app);
+void registerRateLimit(app);
 
 // Health check route
 app.get('/health', async () => {
@@ -64,6 +71,8 @@ app.register(refundRoutes(new PrismaClient()));
 app.register(emailChangeRoutes(new PrismaClient()));
 app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
+app.register(walletRoutes(prisma));
+app.register(payoutRoutes(prisma));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 

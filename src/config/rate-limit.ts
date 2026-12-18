@@ -118,6 +118,8 @@ export const RATE_LIMIT_RULES: RateLimitRule[] = [
   { method: 'POST', url: '/api/v1/auth/password-reset/confirm', class: 'sensitive' },
   { method: 'POST', url: '/api/v1/auth/wallet/challenge', class: 'walletNonce' },
   { method: 'POST', url: '/api/v1/auth/wallet/verify', class: 'walletVerify' },
+  { method: ['GET', 'POST'], url: '/api/v1/wallet/nonce', class: 'walletNonce' },
+  { method: 'POST', url: '/api/v1/wallet/verify', class: 'walletVerify' },
 
   // Money movement.
   { method: 'POST', url: '/api/v1/transactions/tip', class: 'sensitive' },
@@ -126,6 +128,7 @@ export const RATE_LIMIT_RULES: RateLimitRule[] = [
   { method: 'POST', url: '/api/v1/payments', class: 'sensitive' },
   { method: 'POST', url: '/api/v1/payments/:id/refund', class: 'sensitive' },
   { method: 'POST', url: '/api/v1/creators/payout', class: 'sensitive' },
+  { method: 'POST', url: '/api/v1/payouts/request', class: 'sensitive' },
   { method: 'POST', url: '/api/v1/referrals/payout', class: 'sensitive' },
   { method: 'POST', url: '/api/v1/teams', class: 'sensitive' },
   { method: 'POST', url: '/api/v1/teams/:id/members', class: 'sensitive' },
