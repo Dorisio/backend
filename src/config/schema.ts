@@ -258,6 +258,9 @@ export const EnvSchemaObject = z.object({
   // or search query.
   REQUEST_TIMEOUT_MS: int(30_000, { min: 100, max: 300_000 }),
   AUTH_REQUEST_TIMEOUT_MS: int(5_000, { min: 100, max: 60_000 }),
+  // Request body size limits in bytes (issue #317).
+  REQUEST_BODY_LIMIT_BYTES: int(1_048_576, { min: 1_024, max: 1_073_741_824 }),
+  MEDIA_UPLOAD_BODY_LIMIT_BYTES: int(104_857_600, { min: 1_024, max: 5_368_709_120 }),
 
   // ── Rate limiting (see src/config/rate-limit.ts) ───────────────────────
   RATE_LIMIT_ENABLED: bool(true),
