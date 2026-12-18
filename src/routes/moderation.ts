@@ -1,10 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient, ReportAppealStatus, ReportStatus } from '@prisma/client';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../utils/pagination';
 import { requireAdmin, resolveActor } from '../utils/actor';
 import { logger } from '../utils/logger';
+import {
+  REPORT_APPEAL_STATUS_VALUES,
+  ReportAppealStatusSchema,
+  validateStatusEnum,
+} from '../lib/status-enums';
 
 /**
  * Report and appeal moderation workflow (#351).
@@ -29,8 +34,14 @@ export const REPORT_STATUS = {
   DISMISSED: 'dismissed',
 } as const;
 
-export const OPEN_REPORT_STATUSES: string[] = [REPORT_STATUS.REPORTED, REPORT_STATUS.INVESTIGATING];
-export const CLOSED_REPORT_STATUSES: string[] = [REPORT_STATUS.RESOLVED, REPORT_STATUS.DISMISSED];
+export const OPEN_REPORT_STATUSES: ReportStatus[] = [
+  REPORT_STATUS.REPORTED,
+  REPORT_STATUS.INVESTIGATING,
+];
+export const CLOSED_REPORT_STATUSES: ReportStatus[] = [
+  REPORT_STATUS.RESOLVED,
+  REPORT_STATUS.DISMISSED,
+];
 
 export const APPEAL_STATUS = {
   PENDING: 'pending',
@@ -104,14 +115,17 @@ export function moderationRoutes(prisma: ModerationPrisma) {
           .send(formatError(`page must be >= 1 and pageSize between 1 and ${MAX_PAGE_SIZE}`, ErrorCodes.VALIDATION_ERROR));
       }
 
-      let statuses = OPEN_REPORT_STATUSES;
+      let statuses: ReportStatus[] = OPEN_REPORT_STATUSES;
       if (query.status !== undefined) {
-        if (typeof query.status !== 'string' || !OPEN_REPORT_STATUSES.includes(query.status)) {
+        if (
+          typeof query.status !== 'string' ||
+          !OPEN_REPORT_STATUSES.includes(query.status as ReportStatus)
+        ) {
           return reply
             .status(400)
             .send(formatError(`status must be one of: ${OPEN_REPORT_STATUSES.join(', ')}`, ErrorCodes.VALIDATION_ERROR));
         }
-        statuses = [query.status];
+        statuses = [query.status as ReportStatus];
       }
 
       const where = { status: { in: statuses } };
@@ -309,15 +323,20 @@ export function moderationRoutes(prisma: ModerationPrisma) {
           .status(400)
           .send(formatError(`page must be >= 1 and pageSize between 1 and ${MAX_PAGE_SIZE}`, ErrorCodes.VALIDATION_ERROR));
       }
-      const allowed = Object.values(APPEAL_STATUS) as string[];
-      const status = query.status === undefined ? APPEAL_STATUS.PENDING : query.status;
-      if (typeof status !== 'string' || !allowed.includes(status)) {
+      const rawStatus = query.status === undefined ? APPEAL_STATUS.PENDING : query.status;
+      const parsedStatus = validateStatusEnum(ReportAppealStatusSchema, rawStatus, 'status');
+      if (!parsedStatus.ok) {
         return reply
           .status(400)
-          .send(formatError(`status must be one of: ${allowed.join(', ')}`, ErrorCodes.VALIDATION_ERROR));
+          .send(
+            formatError(
+              `status must be one of: ${REPORT_APPEAL_STATUS_VALUES.join(', ')}`,
+              ErrorCodes.VALIDATION_ERROR
+            )
+          );
       }
 
-      const where = { status };
+      const where: { status: ReportAppealStatus } = { status: parsedStatus.value };
       const [total, appeals] = await Promise.all([
         prisma.reportAppeal.count({ where }),
         prisma.reportAppeal.findMany({
