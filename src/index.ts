@@ -8,6 +8,13 @@ import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
+import {
+  cacheRequestHook,
+  cacheSendHook,
+  idempotencyHook,
+  platformRoutes,
+  walletFlagGuard,
+} from './routes/platform';
 
 const app = Fastify({
   logger: true,
@@ -30,6 +37,14 @@ app.get('/readiness', async () => {
   };
 });
 
+const prisma = new PrismaClient();
+
+// Platform hooks: TTL cache, tip idempotency, and wallet flag enforcement.
+app.addHook('preHandler', cacheRequestHook);
+app.addHook('preHandler', idempotencyHook(prisma));
+app.addHook('preHandler', walletFlagGuard(prisma));
+app.addHook('onSend', cacheSendHook);
+
 // Public creator discovery feed
 app.register(creatorDiscoveryRoutes(new PrismaClient()));
 app.register(webhookRoutes(new PrismaClient()));
@@ -38,6 +53,7 @@ app.register(refundRoutes(new PrismaClient()));
 app.register(emailChangeRoutes(new PrismaClient()));
 app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
+app.register(platformRoutes(prisma));
 
 // Start server
 const start = async () => {
