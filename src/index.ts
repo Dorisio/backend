@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
+import { getPoolHealthStatus } from './db/connection';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -22,10 +23,12 @@ const app = Fastify({
 
 // Health check route
 app.get('/health', async () => {
+  const dbHealth = getPoolHealthStatus();
   return {
-    status: 'ok',
+    status: dbHealth.status,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
+    db: dbHealth,
   };
 });
 
