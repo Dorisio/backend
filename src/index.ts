@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
+import { apiVersionPlugin } from './plugins/apiVersion';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -19,6 +20,8 @@ import {
 const app = Fastify({
   logger: true,
 });
+
+app.register(apiVersionPlugin);
 
 // Health check route
 app.get('/health', async () => {
