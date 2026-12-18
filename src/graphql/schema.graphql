@@ -1,0 +1,85 @@
+type User {
+  id: ID!
+  email: String!
+  name: String
+  bio: String
+  avatar: String
+  role: String!
+  verified: Boolean!
+  createdAt: String!
+  updatedAt: String!
+  creator: Creator
+  wallets: [Wallet!]!
+  tips(limit: Int = 20, offset: Int = 0): [Tip!]!
+}
+
+type Creator {
+  id: ID!
+  userId: ID!
+  username: String!
+  displayName: String
+  bio: String
+  avatar: String
+  verified: Boolean!
+  isPublic: Boolean!
+  totalEarnings: Float!
+  pendingBalance: Float!
+  createdAt: String!
+  updatedAt: String!
+  user: User
+  tips(limit: Int = 20, offset: Int = 0): [Tip!]!
+  payouts(limit: Int = 20, offset: Int = 0): [Payout!]!
+}
+
+type Tip {
+  id: ID!
+  fromUserId: ID!
+  creatorId: ID!
+  amount: Float!
+  assetCode: String!
+  assetIssuer: String
+  message: String
+  status: String!
+  transactionHash: String
+  createdAt: String!
+  updatedAt: String!
+  fromUser: User
+  creator: Creator
+}
+
+type Payout {
+  id: ID!
+  creatorId: ID!
+  amount: Float!
+  status: String!
+  transactionHash: String
+  walletAddress: String!
+  errorMessage: String
+  retryCount: Int!
+  createdAt: String!
+  updatedAt: String!
+  creator: Creator
+}
+
+type Wallet {
+  id: ID!
+  userId: ID!
+  publicKey: String!
+  name: String
+  verified: Boolean!
+  createdAt: String!
+  updatedAt: String!
+  user: User
+}
+
+type Query {
+  me: User
+  user(id: ID!): User
+  creator(id: ID, username: String): Creator
+  creators(limit: Int = 20, offset: Int = 0, verifiedOnly: Boolean = false): [Creator!]!
+  tip(id: ID!): Tip
+  tips(creatorId: ID, fromUserId: ID, limit: Int = 20, offset: Int = 0): [Tip!]!
+  payout(id: ID!): Payout
+  payouts(creatorId: ID, limit: Int = 20, offset: Int = 0): [Payout!]!
+  wallets: [Wallet!]!
+}
