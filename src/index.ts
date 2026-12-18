@@ -9,6 +9,7 @@ import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
+import { tipsRoutes } from './routes/tips';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -64,6 +65,7 @@ app.register(refundRoutes(new PrismaClient()));
 app.register(emailChangeRoutes(new PrismaClient()));
 app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
+app.register(tipsRoutes(prisma));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 
