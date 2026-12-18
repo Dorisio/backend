@@ -261,6 +261,11 @@ model Wallet {
   name      String?
   verified  Boolean @default(false)
 
+  // Optimistic locking guard for cached balance updates: every balance write
+  // must match the version it read and increments it, so concurrent tips
+  // cannot both pass validation against a stale balance.
+  balanceVersion Int @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
