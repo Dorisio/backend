@@ -21,6 +21,10 @@ import {
   profilingOnResponseHook,
   profilingRoutes,
 } from './routes/profiling';
+import { graphqlRoutes } from './graphql';
+import { notificationPreferenceRoutes } from './routes/notification-preferences';
+import { passwordResetRoutes } from './routes/password-reset';
+import { instrumentPrismaClient } from './lib/metrics';
 
 const app = Fastify({
   logger: true,
@@ -46,7 +50,7 @@ app.get('/readiness', async () => {
   };
 });
 
-const prisma = new PrismaClient();
+const prisma = instrumentPrismaClient(new PrismaClient());
 
 // Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
 app.addHook('onRequest', profilingOnRequestHook());
@@ -66,6 +70,9 @@ app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
+app.register(graphqlRoutes(prisma));
+app.register(notificationPreferenceRoutes(prisma));
+app.register(passwordResetRoutes(prisma));
 
 // Start server
 const start = async () => {
