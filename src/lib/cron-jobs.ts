@@ -11,7 +11,7 @@ import { processSubscriptionCharges } from './subscription-charge-processor';
 import { cleanupTipMedia } from './tip-media-cleanup';
 import { cleanupVerificationDocuments } from './verification-document-cleanup';
 import { expireVerificationRequests } from './verification-request-expiry';
-import { cleanupAuditRetention, processScheduledAccountDeletions } from './retention-cleanup';
+import { cleanupAuditLog } from './retention-cleanup';
 
 export interface CronJob {
   name: string;
@@ -170,6 +170,15 @@ export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobS
     schedule: '0 2 * * *',
     handler: async () => {
       await cleanupAuthAttempts(prisma);
+    },
+  });
+
+  // Daily at 3 AM: delete sensitive query audit records older than 90 days
+  scheduler.schedule({
+    name: 'audit-log-retention',
+    schedule: '0 3 * * *',
+    handler: async () => {
+      await cleanupAuditLog(prisma);
     },
   });
 
