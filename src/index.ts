@@ -15,6 +15,7 @@ import {
   platformRoutes,
   walletFlagGuard,
 } from './routes/platform';
+import { securityAccessLogHook, securityEventsRoutes } from './routes/security-events';
 
 const app = Fastify({
   logger: true,
@@ -44,6 +45,7 @@ app.addHook('preHandler', cacheRequestHook);
 app.addHook('preHandler', idempotencyHook(prisma));
 app.addHook('preHandler', walletFlagGuard(prisma));
 app.addHook('onSend', cacheSendHook);
+app.addHook('onResponse', securityAccessLogHook(prisma));
 
 // Public creator discovery feed
 app.register(creatorDiscoveryRoutes(new PrismaClient()));
@@ -54,6 +56,7 @@ app.register(emailChangeRoutes(new PrismaClient()));
 app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
 app.register(platformRoutes(prisma));
+app.register(securityEventsRoutes(prisma));
 
 // Start server
 const start = async () => {
