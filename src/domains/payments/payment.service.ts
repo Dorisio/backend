@@ -23,7 +23,8 @@ import { buildPaymentTransaction, submitSignedTransaction } from '../../lib/stel
 import { logger } from '../../utils/logger';
 import { transactionRetryCounter } from '../../lib/metrics';
 import { sanitizePageSize, sanitizePageNumber, parseSortParameters } from '../../utils/pagination';
-import { paginateWithCursor } from '../../db/pagination';
+import { decodeCursor, encodeCursor, paginateWithCursor } from '../../db/pagination';
+import { paymentCursorCodec } from './payment-cursor';
 import { WebhookService } from '../webhooks/webhook.service';
 import { buildTipMemo, validateMemo, validatePaymentAmount } from '../../lib/stellar/validation';
 import { checkMinimumTipAmount, type TipCurrency } from '../../config/payment-limits';
@@ -526,6 +527,12 @@ export class PaymentService extends BaseService {
     } = {}
   ) {
     return this.executeWithLogging('payment.listTipsCursor', async () => {
+      const codec = paymentCursorCodec(config.JWT_SECRET, `creator:${creatorId}`);
+      const token = params.after ?? params.cursor;
+      const after = token === undefined ? undefined : encodeCursor({ id: codec.decode(token) });
+      const sign = (cursor: string | null) =>
+        cursor === null ? null : codec.encode(decodeCursor(cursor).id);
+
       const creator = await this.prisma.creator.findUnique({
         where: { id: creatorId },
       });
@@ -540,7 +547,7 @@ export class PaymentService extends BaseService {
         this.prisma.tip,
         {
           limit: params.limit,
-          after: params.after || params.cursor,
+          after,
           sortBy: params.sortBy,
           sortOrder: params.sortOrder,
         },
@@ -555,6 +562,14 @@ export class PaymentService extends BaseService {
 
       return {
         ...result,
+        cursor: sign(result.cursor),
+        nextCursor: sign(result.nextCursor),
+        prevCursor: sign(result.prevCursor),
+        pageInfo: {
+          ...result.pageInfo,
+          startCursor: sign(result.pageInfo.startCursor),
+          endCursor: sign(result.pageInfo.endCursor),
+        },
         items: result.items.map((tip) => this.formatTipResponse(tip, params.timezone)),
         data: result.data.map((tip) => this.formatTipResponse(tip, params.timezone)),
         filters: describeTipFilters(params),
@@ -641,13 +656,19 @@ export class PaymentService extends BaseService {
     } = {}
   ) {
     return this.executeWithLogging('payment.getUserTipHistoryCursor', async () => {
+      const codec = paymentCursorCodec(config.JWT_SECRET, `user:${userId}`);
+      const token = params.after ?? params.cursor;
+      const after = token === undefined ? undefined : encodeCursor({ id: codec.decode(token) });
+      const sign = (cursor: string | null) =>
+        cursor === null ? null : codec.encode(decodeCursor(cursor).id);
+
       const where = buildTipWhere({ fromUserId: userId, ...VISIBLE_TIPS_ONLY }, params);
 
       const result = await paginateWithCursor<Tip>(
         this.prisma.tip,
         {
           limit: params.limit,
-          after: params.after || params.cursor,
+          after,
           sortBy: params.sortBy,
           sortOrder: params.sortOrder,
         },
@@ -662,6 +683,14 @@ export class PaymentService extends BaseService {
 
       return {
         ...result,
+        cursor: sign(result.cursor),
+        nextCursor: sign(result.nextCursor),
+        prevCursor: sign(result.prevCursor),
+        pageInfo: {
+          ...result.pageInfo,
+          startCursor: sign(result.pageInfo.startCursor),
+          endCursor: sign(result.pageInfo.endCursor),
+        },
         items: result.items.map((tip) => this.formatTipResponse(tip, params.timezone)),
         data: result.data.map((tip) => this.formatTipResponse(tip, params.timezone)),
         filters: describeTipFilters(params),
@@ -759,6 +788,9 @@ export class PaymentService extends BaseService {
     total?: number;
   }> {
     return this.executeWithLogging('payment.listTipsCursor', async () => {
+      const codec = paymentCursorCodec(config.JWT_SECRET, `creator-connection:${creatorId}`);
+      const cursorId = params.after === undefined ? undefined : codec.decode(params.after);
+
       const creator = await this.prisma.creator.findUnique({
         where: { id: creatorId },
       });
@@ -772,23 +804,13 @@ export class PaymentService extends BaseService {
         throw new ValidationError('Limit must be between 1 and 100');
       }
 
-      let cursorObj: { id: string; createdAt: string } | undefined;
-      if (params.after) {
-        try {
-          const json = Buffer.from(params.after, 'base64url').toString('utf8');
-          cursorObj = JSON.parse(json);
-        } catch {
-          throw new ValidationError('Invalid pagination cursor');
-        }
-      }
-
       const tips = await this.prisma.tip.findMany({
         where: {
           creatorId,
           ...VISIBLE_TIPS_ONLY,
         },
         take: limit + 1,
-        ...(cursorObj ? { cursor: { id: cursorObj.id }, skip: 1 } : {}),
+        ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
 
@@ -797,10 +819,7 @@ export class PaymentService extends BaseService {
 
       const edges = nodes.map((tip) => ({
         node: this.formatTipResponse(tip),
-        cursor: Buffer.from(
-          JSON.stringify({ id: tip.id, createdAt: tip.createdAt.toISOString() }),
-          'utf8'
-        ).toString('base64url'),
+        cursor: codec.encode(tip.id),
       }));
 
       const startCursor = edges.length > 0 ? edges[0].cursor : null;
@@ -837,19 +856,12 @@ export class PaymentService extends BaseService {
     };
   }> {
     return this.executeWithLogging('payment.getUserTipHistoryCursor', async () => {
+      const codec = paymentCursorCodec(config.JWT_SECRET, `user-connection:${userId}`);
+      const cursorId = params.after === undefined ? undefined : codec.decode(params.after);
+
       const limit = params.first ?? params.last ?? 20;
       if (limit < 1 || limit > 100) {
         throw new ValidationError('Limit must be between 1 and 100');
-      }
-
-      let cursorObj: { id: string; createdAt: string } | undefined;
-      if (params.after) {
-        try {
-          const json = Buffer.from(params.after, 'base64url').toString('utf8');
-          cursorObj = JSON.parse(json);
-        } catch {
-          throw new ValidationError('Invalid pagination cursor');
-        }
       }
 
       const tips = await this.prisma.tip.findMany({
@@ -858,7 +870,7 @@ export class PaymentService extends BaseService {
           ...VISIBLE_TIPS_ONLY,
         },
         take: limit + 1,
-        ...(cursorObj ? { cursor: { id: cursorObj.id }, skip: 1 } : {}),
+        ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
 
@@ -867,10 +879,7 @@ export class PaymentService extends BaseService {
 
       const edges = nodes.map((tip) => ({
         node: this.formatTipResponse(tip),
-        cursor: Buffer.from(
-          JSON.stringify({ id: tip.id, createdAt: tip.createdAt.toISOString() }),
-          'utf8'
-        ).toString('base64url'),
+        cursor: codec.encode(tip.id),
       }));
 
       return {
