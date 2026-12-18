@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
+import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -18,7 +19,10 @@ import {
 
 const app = Fastify({
   logger: true,
+  bodyLimit: getRequestBodyLimitBytes(),
 });
+
+registerBodyLimitErrorHandler(app);
 
 // Health check route
 app.get('/health', async () => {
