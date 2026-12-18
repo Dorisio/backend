@@ -31,10 +31,12 @@ registerBodyLimitErrorHandler(app);
 
 // Health check route
 app.get('/health', async () => {
+  const dbHealth = getPoolHealthStatus();
   return {
-    status: 'ok',
+    status: dbHealth.status,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
+    db: dbHealth,
   };
 });
 

@@ -73,6 +73,7 @@ DATABASE_URL={{ DATABASE_URL }}    # or an injected secrets provider
 | `DATABASE_URL`                       | string | —                                     | PostgreSQL connection string                                   | **yes** | ✖          | Postgres connection string; **required in production/staging**         |
 | `DB_POOL_MIN`                        | int    | `2`                                   | 1–100                                                          | no      | ✖          | Minimum pool connections                                               |
 | `DB_POOL_MAX`                        | int    | `20`                                  | 1–100 (≥ `DB_POOL_MIN`)                                        | no      | ✖          | Maximum pool connections                                               |
+| `DB_POOL_WAITING_ALERT_THRESHOLD`    | int    | `5`                                   | ≥ 0                                                            | no      | ✅         | Waiting-client count above which `/health` reports `degraded` & warns  |
 | `DB_CONNECTION_TIMEOUT_MS`           | int    | `5000`                                | 100–60000                                                      | no      | ✅         | Connect timeout                                                        |
 | `DB_IDLE_TIMEOUT_MS`                 | int    | `30000`                               | 0–300000                                                       | no      | ✅         | Idle client teardown                                                   |
 | `DB_MAX_LIFETIME_MS`                 | int    | `1800000`                             | 1000–3600000                                                   | no      | ✅         | Max connection lifetime                                                |
@@ -98,6 +99,31 @@ DATABASE_URL={{ DATABASE_URL }}    # or an injected secrets provider
 | `BACKUP_VERIFICATION_MAX_RESTORE_MS` | int    | `120000`                              | 1000–3600000                                                   | no      | ✅         | Restore-time SLO                                                       |
 | `BACKUP_DIRECTORY`                   | string | `./private/backups`                   | directory                                                      | no      | ✖          | Primary encrypted-backup target                                        |
 | `BACKUP_SECONDARY_DIRECTORY`         | string | `./private/backups-secondary`         | directory                                                      | no      | ✖          | Independent secondary backup target                                    |
+
+### Database connection pool sizing
+
+The `pg` connection pool in `src/db/connection.ts` exposes live state (`active`,
+`idle`, `waiting`, `total`, `max`) via `GET /health` and Prometheus gauges
+(`dorisio_db_pool_active_connections`, `dorisio_db_pool_idle_connections`,
+`dorisio_db_pool_waiting_clients`, `dorisio_db_pool_total_connections`,
+`dorisio_db_pool_max_connections`) on `GET /metrics`.
+
+Recommendations:
+
+- **Stay within PostgreSQL `max_connections`:** Reserve ~15–20% of PostgreSQL
+  `max_connections` for migrations, superuser/admin sessions, and monitoring.
+  Ensure `(API_replicas + worker_replicas) * DB_POOL_MAX` stays below the
+  remaining connection budget (or place PgBouncer in front of PostgreSQL).
+- **Per-instance sizing:** Start with `DB_POOL_MIN=2` and `DB_POOL_MAX=10–20`
+  for typical API pods. Larger pools increase context-switching and memory
+  overhead on the database server without improving throughput.
+- **Timeouts & leak protection:** Keep `DB_CONNECTION_TIMEOUT_MS=5000` and
+  `DB_IDLE_TIMEOUT_MS=30000` so transient spikes drain cleanly without holding
+  idle backends indefinitely.
+- **Exhaustion alerting:** Monitor `dorisio_db_pool_waiting_clients`. Sustained
+  values above `0` (`DorisioDatabasePoolWaiting`) or `> 5`
+  (`DorisioDatabasePoolExhaustion`, matching `DB_POOL_WAITING_ALERT_THRESHOLD`)
+  indicate pool saturation or slow queries holding connections.
 | `BACKUP_ENCRYPTION_KEY`              | string | —                                     | 32-byte hex or base64                                          | **yes** | ✖          | AES-256-GCM backup key                                                 |
 | `BACKUP_VERIFICATION_HISTORY_PATH`   | string | `./private/backup-verification.jsonl` | file path                                                      | no      | ✅         | Append-only verification history                                       |
 
