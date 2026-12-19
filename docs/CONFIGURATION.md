@@ -197,10 +197,19 @@ See `src/lib/circuit-breaker/` (issue #22).
 
 | Variable                             | Type   | Default                            | Range/Values  | Secret  | Hot reload | Description                                       |
 | ------------------------------------ | ------ | ---------------------------------- | ------------- | ------- | ---------- | ------------------------------------------------- |
-| `FRONTEND_URL`                       | string | `http://localhost:3000`            | URL           | no      | ✅         | Base URL used in verification links               |
+| `FRONTEND_URL`                       | string | `http://localhost:3000`            | URL           | no      | ✅         | Frontend application URL               |
 | `VERIFICATION_DOCUMENT_STORAGE_PATH` | string | `./private/verification-documents` | directory     | no      | ✖          | Private creator-verification document storage     |
-| `SENDGRID_API_KEY`                   | string | —                                  | —             | **yes** | ✖          | SendGrid API key; absent = email skipped (logged) |
+| `SENDGRID_API_KEY`                   | string | —                                  | —             | **yes** | ✖          | SendGrid API key; absent = delivery failed, resend available |
 | `EMAIL_FROM`                         | email  | —                                  | valid address | no      | ✅         | From address                                      |
+
+Signup verification also uses these settings (restart required):
+
+| Variable | Type | Default | Range/Values | Secret | Description |
+| --- | --- | --- | --- | --- | --- |
+| `EMAIL_VERIFICATION_BASE_URL` | URL | `http://localhost:3000` | HTTP(S) | no | Public backend origin for verification links |
+| `EMAIL_VERIFICATION_TTL_SECONDS` | integer | `86400` | 1–604800 | no | Signup verification token lifetime |
+
+See [EMAIL_VERIFICATION.md](EMAIL_VERIFICATION.md) for the signup/resend flow and delivery failures.
 
 ## HTTP surface (CORS / proxy)
 

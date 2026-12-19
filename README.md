@@ -174,9 +174,14 @@ See [docs/RATE_LIMITING.md](docs/RATE_LIMITING.md).
 ### Authentication
 
 - `POST /api/v1/auth/register` - Create account
+- `GET /api/v1/auth/verify-email/:token` - Verify a signup email (single-use link)
+- `POST /api/v1/auth/resend-verification` - Request another verification email
 - `POST /api/v1/auth/login` - Get JWT token
 - `POST /api/v1/auth/refresh` - Refresh token
 - `POST /api/v1/auth/wallet` - Wallet authentication
+
+See [signup email verification](docs/EMAIL_VERIFICATION.md) for email provider
+configuration, token expiry, delivery failure recovery, and response behavior.
 
 ### Payments
 

@@ -245,6 +245,15 @@ export const EnvSchemaObject = z.object({
   VERIFICATION_DOCUMENT_STORAGE_PATH: z.string().default('./private/verification-documents'),
   SENDGRID_API_KEY: optionalString,
   EMAIL_FROM: optionalEmail,
+  EMAIL_VERIFICATION_BASE_URL: z
+    .string()
+    .url()
+    .refine((value) => /^https?:\/\//.test(value), 'must be an HTTP(S) URL')
+    .default('http://localhost:3000'),
+  EMAIL_VERIFICATION_TTL_SECONDS: z.preprocess(
+    (value) => (value === '' || value === undefined ? 86_400 : value),
+    z.coerce.number().int().min(1).max(604_800)
+  ),
 
   // ── HTTP surface ───────────────────────────────────────────────────────
   // Reverse proxy trust: false | number of hops | comma separated CIDR list.

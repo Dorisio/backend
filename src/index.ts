@@ -7,6 +7,7 @@ import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
 import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
+import { emailVerificationRoutes } from './routes/email-verification';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
 import {
@@ -62,6 +63,7 @@ app.register(webhookRoutes(new PrismaClient()));
 app.register(assetsRoutes(new PrismaClient()));
 app.register(refundRoutes(new PrismaClient()));
 app.register(emailChangeRoutes(new PrismaClient()));
+app.register(emailVerificationRoutes(prisma));
 app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
 app.register(platformRoutes(prisma));
