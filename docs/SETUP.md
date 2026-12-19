@@ -15,8 +15,9 @@ The easiest way to get started is using Docker Compose:
 # Start all services
 docker-compose up -d
 
-# Run migrations
-docker-compose exec backend pnpm prisma migrate deploy
+# Run migrations (preview first, then apply behind the safety gates)
+docker-compose exec backend pnpm db:migrate:dry-run
+docker-compose exec backend pnpm db:migrate
 
 # Verify it's running
 curl http://localhost:3000/health
@@ -55,10 +56,11 @@ Initialize Prisma:
 pnpm prisma:generate
 ```
 
-Run migrations:
+Run migrations (always preview the dry-run report first):
 
 ```bash
-pnpm prisma:migrate dev
+pnpm db:migrate:dry-run
+pnpm db:migrate
 ```
 
 ### 4. Start Development Server
@@ -148,10 +150,34 @@ docker run -p 3000:3000 \
 
 ## Database Migrations
 
+Migrations are applied by the safety-gated runner described in
+[MIGRATIONS.md](./MIGRATIONS.md): a fresh backup is required, dangerous
+statements need explicit approval, and every migration is applied inside a
+transaction. Prefer adding a `down.sql` rollback script next to each
+`migration.sql`.
+
 ### Create New Migration
 
 ```bash
 pnpm prisma migrate dev --name migration_name
+```
+
+### Preview Pending Migrations
+
+```bash
+pnpm db:migrate:dry-run
+```
+
+### Roll Back the Last Migration
+
+```bash
+pnpm db:rollback
+```
+
+### Verify Backups
+
+```bash
+pnpm verify-backup
 ```
 
 ### Reset Database (Development Only)

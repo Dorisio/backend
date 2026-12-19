@@ -1,4 +1,4 @@
-.PHONY: help install setup up down logs migrate seed generate dev build test lint type-check format format-check studio clean
+.PHONY: help install setup up down logs migrate migrate-dry-run migrate-rollback seed generate dev build test lint type-check format format-check studio verify-backup clean
 
 COMPOSE ?= docker compose
 
@@ -23,8 +23,17 @@ down: ## Stop local services and remove containers
 logs: ## Follow development container logs
 	$(COMPOSE) logs -f backend
 
-migrate: ## Apply pending Prisma migrations
-	pnpm prisma migrate deploy
+migrate: ## Apply pending migrations behind the safety gates
+	pnpm db:migrate
+
+migrate-dry-run: ## Preview pending migrations and safety findings without applying
+	pnpm db:migrate:dry-run
+
+migrate-rollback: ## Roll back the most recent applied migration
+	pnpm db:rollback
+
+verify-backup: ## Deep-verify backup artifacts (digest, freshness) and record history
+	pnpm verify-backup
 
 seed: ## Seed idempotent roles and permissions
 	pnpm db:seed
