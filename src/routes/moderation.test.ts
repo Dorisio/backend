@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { moderationRoutes } from './moderation';
 
@@ -54,7 +55,7 @@ function createPrisma() {
       findMany: async ({ where, skip = 0, take, include }: any) =>
         db.appeals.filter((a) => matches(a, where)).slice(skip, skip + take).map((a) => withReport(a, include)),
       create: async ({ data }: any) => {
-        const row = { id: `appeal_${++seq}`, notes: null, reviewedBy: null, reviewedAt: null, ...data };
+        const row = { id: randomUUID(), notes: null, reviewedBy: null, reviewedAt: null, ...data };
         db.appeals.push(row);
         return row;
       },
@@ -75,7 +76,7 @@ function createPrisma() {
 
   const addReport = (overrides: Row = {}) => {
     const row = {
-      id: `report_${++seq}`,
+      id: randomUUID(),
       reporterId: 'reporter',
       targetType: 'tip',
       targetId: 'tip_1',
@@ -89,7 +90,7 @@ function createPrisma() {
       resolvedBy: null,
       resolvedAt: null,
       assignedTo: null,
-      createdAt: seq,
+      createdAt: ++seq,
       ...overrides,
     };
     db.reports.push(row);
@@ -217,12 +218,42 @@ describe('report lifecycle', () => {
     });
     const missing = await app.inject({
       method: 'POST',
-      url: '/api/v1/moderation/reports/nope/resolve',
+      url: `/api/v1/moderation/reports/${randomUUID()}/resolve`,
       headers: as('admin'),
       payload: { decision: 'approve' },
     });
     expect(bad.statusCode).toBe(400);
     expect(missing.statusCode).toBe(404);
+  });
+
+  it('rejects malformed report and appeal IDs with 400 before the handler runs', async () => {
+    const app = await build();
+
+    const review = await app.inject({
+      method: 'POST',
+      url: '/api/v1/moderation/reports/not-a-uuid/review',
+    });
+    expect(review.statusCode).toBe(400);
+    expect(review.json()).toMatchObject({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid id format' },
+    });
+
+    const appeal = await app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/nope/appeals',
+      headers: as('reporter'),
+      payload: { message: 'Please look again' },
+    });
+    expect(appeal.statusCode).toBe(400);
+
+    const resolveAppeal = await app.inject({
+      method: 'POST',
+      url: '/api/v1/moderation/appeals/nope/resolve',
+      headers: as('admin'),
+      payload: { decision: 'accept' },
+    });
+    expect(resolveAppeal.statusCode).toBe(400);
   });
 });
 

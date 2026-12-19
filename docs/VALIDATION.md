@@ -3,7 +3,40 @@
 All input is validated and sanitized **at the request boundary**, before any
 service or database call, using schema-based validation (Zod).
 
-## Middleware
+## Path parameter ID validation (implemented)
+
+Resource identifiers in URL parameters (`:id`, `:memberId`, `:mediaId`,
+`:webhookId`, …) are validated by the `validateIdParams` preHandler hook in
+`src/middleware/validation.ts`. It is registered globally in `src/index.ts` and
+inside every route plugin that declares ID path parameters (teams, moderation,
+platform, incoming webhooks, creator operations), so malformed IDs are rejected
+on every method — GET, PUT, PATCH, POST and any future DELETE routes — before
+the route handler, auth checks, or any database call runs.
+
+Identifiers must match the formats Prisma generates for this schema:
+`uuid()` (`8-4-4-4-12` hex) or `cuid()` (`c`-prefixed alphanumeric). Anything
+else returns **400** with code `VALIDATION_ERROR` and field-level details:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Invalid id format",
+    "details": {
+      "issues": [{ "path": "id", "message": "id must be a valid resource identifier (UUID or cuid)", "code": "invalid_string_format" }]
+    }
+  },
+  "timestamp": "2026-09-24T12:00:00.000Z"
+}
+```
+
+Well-formed but unknown IDs still produce **404** from the route handler.
+Non-ID params such as `:username` or `:slug` are validated by their own
+handlers. Tests live in `src/middleware/validation.test.ts` plus route-level
+cases in `src/routes/teams.test.ts` and `src/routes/moderation.test.ts`.
+
+## Body/query schema middleware (planned)
 
 ```ts
 import { validateRequest } from '../middleware/validation';

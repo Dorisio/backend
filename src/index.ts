@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
+import { validateIdParams } from './middleware/validation';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -50,6 +51,8 @@ const prisma = new PrismaClient();
 
 // Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
 app.addHook('onRequest', profilingOnRequestHook());
+// Reject malformed resource IDs (UUID/cuid) in path params before any handler or DB call.
+app.addHook('preHandler', validateIdParams);
 app.addHook('preHandler', cacheRequestHook);
 app.addHook('preHandler', idempotencyHook(prisma));
 app.addHook('preHandler', walletFlagGuard(prisma));

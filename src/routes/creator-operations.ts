@@ -11,6 +11,7 @@ import { ErrorCodes } from '../utils/errors';
 import { requireAdmin, resolveActor } from '../utils/actor';
 import { logger } from '../utils/logger';
 import { getMediaUploadBodyLimitBytes } from '../lib/body-limit';
+import { validateIdParams } from '../middleware/validation';
 
 const execFileAsync = promisify(execFile);
 const MAX_MEDIA_PER_TIP = 4;
@@ -1109,6 +1110,8 @@ type OperationsPrisma = Pick<
 
 export function creatorOperationsRoutes(prisma: OperationsPrisma, options: MediaRouteOptions = {}) {
   return async (app: FastifyInstance) => {
+    // Covers every nested plugin below (profile, tips, media, referral tiers).
+    app.addHook('preHandler', validateIdParams);
     app.register(creatorProfileRoutes(prisma));
     app.register(creatorCommerceRoutes(prisma));
     app.register(tipMediaRoutes(prisma, options));

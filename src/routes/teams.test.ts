@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { calculatePayoutSplits, canManageRole, teamRoutes } from './teams';
 
@@ -19,8 +20,9 @@ type Member = {
 };
 
 function createPrisma() {
-  let sequence = 0;
-  const id = () => `id-${++sequence}`;
+  // IDs must be well-formed resource identifiers (UUID/cuid) so they pass the
+  // path-parameter validation middleware exercised by these tests.
+  const id = () => randomUUID();
   const teams: Team[] = [];
   const members: Member[] = [];
   const splits: Array<{
@@ -203,5 +205,35 @@ describe('Creator team management (issue #352)', () => {
       { creatorId: 'b', amount: 5 },
     ]);
     expect(split.total).toBe(10);
+  });
+
+  it('rejects malformed team and member IDs with 400 before the handler runs', async () => {
+    const instance = await app(store.prisma);
+
+    const badTeam = await instance.inject({ url: '/api/v1/teams/not-a-uuid/members' });
+    expect(badTeam.statusCode).toBe(400);
+    expect(badTeam.json()).toMatchObject({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid id format' },
+    });
+
+    const badMember = await instance.inject({
+      method: 'PATCH',
+      url: `/api/v1/teams/${randomUUID()}/members/not-a-uuid`,
+      payload: { actorCreatorId: 'creator-owner', status: 'removed' },
+    });
+    expect(badMember.statusCode).toBe(400);
+    expect(badMember.json().error.details.issues[0].path).toBe('memberId');
+
+    const badAudit = await instance.inject({
+      url: '/api/v1/teams/c%3Cscript%3Ealert(1)%3C%2Fscript%3E/audit',
+    });
+    expect(badAudit.statusCode).toBe(400);
+  });
+
+  it('still returns 404 for well-formed unknown team IDs', async () => {
+    const instance = await app(store.prisma);
+    const res = await instance.inject({ url: `/api/v1/teams/${randomUUID()}/members` });
+    expect(res.statusCode).toBe(404);
   });
 });

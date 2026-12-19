@@ -1,10 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import { verifyHmacSha256 } from '../lib/hmac';
+import { validateIdParams } from '../middleware/validation';
 import { logger } from '../utils/logger';
 
 export function webhookRoutes(prisma: Pick<PrismaClient, 'webhook' | 'webhookNonce' | 'webhookEvent'>) {
   return async (app: FastifyInstance) => {
+    app.addHook('preHandler', validateIdParams);
     app.post('/api/v1/webhooks/incoming/:webhookId', async (request, reply) => {
       const { webhookId } = request.params as { webhookId: string };
       const webhook = await prisma.webhook.findUnique({ where: { id: webhookId } });

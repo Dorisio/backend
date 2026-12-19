@@ -4,6 +4,7 @@ import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../utils/pagination';
 import { requireAdmin, resolveActor } from '../utils/actor';
+import { validateIdParams } from '../middleware/validation';
 import { logger } from '../utils/logger';
 import {
   REPORT_APPEAL_STATUS_VALUES,
@@ -99,6 +100,7 @@ async function recordAction(
 
 export function moderationRoutes(prisma: ModerationPrisma) {
   return async (app: FastifyInstance) => {
+    app.addHook('preHandler', validateIdParams);
     /**
      * Moderation queue: open reports, most urgent first, then oldest first.
      * Query: status=reported|investigating (default: both), page, pageSize.

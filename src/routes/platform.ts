@@ -5,6 +5,7 @@ import { Counter, register as promRegister } from 'prom-client';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { requireAdmin } from '../utils/actor';
+import { validateIdParams } from '../middleware/validation';
 import { logger } from '../utils/logger';
 
 /**
@@ -191,6 +192,7 @@ type PlatformPrisma = Pick<PrismaClient, 'user' | 'walletFlag' | 'moderationActi
 
 export function platformRoutes(prisma: PlatformPrisma) {
   return async (app: FastifyInstance) => {
+    app.addHook('preHandler', validateIdParams);
     /** Prometheus scrape endpoint for cache hit rate and guard metrics. */
     app.get('/metrics', async (_request, reply) => {
       return reply.type(promRegister.contentType).send(await promRegister.metrics());

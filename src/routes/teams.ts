@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
+import { validateIdParams } from '../middleware/validation';
 
 type TeamRole = 'owner' | 'admin' | 'member';
 type TeamMemberStatus = 'active' | 'removed';
@@ -136,6 +137,7 @@ export function teamRoutes(prisma: TeamManagementPrisma) {
   };
 
   return async (app: FastifyInstance) => {
+    app.addHook('preHandler', validateIdParams);
     app.post('/api/v1/teams', async (request, reply) => {
       const body = request.body as {
         name?: string;
