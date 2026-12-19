@@ -57,3 +57,27 @@ platform’s monitoring stack. Configure equivalent Slack/PagerDuty receivers
 in the operator-managed Alertmanager rather than deploying a second
 Alertmanager. See [incident response](INCIDENT_RESPONSE.md) for triage and
 escalation.
+
+## Incident diagnostics and runbooks
+
+Every alert in `infra/monitoring/alerts.yml` carries a `runbook_url`
+annotation, and the Slack receiver renders that link in the notification text.
+The rules cover the availability and host sets plus service health: payment
+failure ratio (`DorisioPaymentProcessingDown`), absent payment submissions
+(`DorisioPaymentSubmissionsAbsent`), rate-limit exhaustion
+(`DorisioRateLimitExhaustion`), 5xx rate, p99 latency, and pool waiting —
+backed by the `dorisio_request_duration_seconds`,
+`dorisio_payment_submissions_total`, and `dorisio_rate_limited_requests_total`
+series exported from `src/lib/metrics.ts` via `/metrics`.
+
+Initial diagnostics are automated. On any critical alert, Alertmanager's
+`incident-diagnostics` receiver calls
+`POST /api/v1/admin/incidents/diagnose` on the backend with the
+`X-Diagnostics-Token` header set from `INCIDENT_DIAGNOSTICS_TOKEN`; the
+backend runs its health/readiness/metrics/log first pass and logs the report
+with per-finding runbook links. On-call engineers can run the same pass any
+time with `pnpm diagnostics` (or `make diagnose`, `--json` for machines), or
+call the endpoint as an admin. Set `DIAGNOSTICS_BASE_URL` when the backend is
+not on `http://localhost:3000`, and `DIAGNOSTICS_LOG_FILE` to include recent
+application logs in the analysis. Runbooks live in
+[runbooks/index.md](./runbooks/index.md), including the escalation ladder.

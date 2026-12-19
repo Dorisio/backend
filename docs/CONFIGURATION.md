@@ -237,6 +237,13 @@ Policies and route classification live in `src/config/rate-limit.ts`
 | `RATE_LIMIT_INTERNAL_MAX`            | int  | `1000`    | 1–1000000        | no     | ✅         | Internal service route limit per service/key bucket                |
 | `RATE_LIMIT_INTERNAL_WINDOW_MS`      | int  | `60000`   | 1000–3600000     | no     | ✅         | Internal service route window                                      |
 
+## Incident diagnostics
+
+| Variable                   | Type   | Default                 | Range/Values | Secret  | Hot reload | Description                                                            |
+| -------------------------- | ------ | ----------------------- | ------------ | ------- | ---------- | ---------------------------------------------------------------------- |
+| `DIAGNOSTICS_BASE_URL`     | string | `http://localhost:3000` | URL          | no      | ✖          | Base URL probed by `pnpm diagnostics` and the diagnostics endpoint       |
+| `INCIDENT_DIAGNOSTICS_TOKEN` | string | —                      | shared secret | **yes** | ✖          | Token the Alertmanager webhook receiver sends as `X-Diagnostics-Token` |
+
 ## GraphQL
 
 | Variable                 | Type | Default | Range/Values | Secret | Hot reload | Description                      |

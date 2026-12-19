@@ -1,4 +1,4 @@
-.PHONY: help install setup up down logs migrate seed generate dev build test lint type-check format format-check studio clean
+.PHONY: help install setup up down logs migrate seed generate dev build test lint type-check format format-check studio diagnose clean
 
 COMPOSE ?= docker compose
 
@@ -55,6 +55,9 @@ format-check: ## Verify formatting without changing files
 
 studio: ## Open Prisma Studio
 	pnpm prisma:studio
+
+diagnose: ## Run automated initial incident diagnostics
+	pnpm diagnostics
 
 clean: ## Remove generated build output
 	rm -rf dist

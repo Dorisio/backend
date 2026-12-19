@@ -8,6 +8,13 @@ route:
   group_interval: 5m
   repeat_interval: 4h
   routes:
+    # Critical alerts also trigger the backend's automated initial-diagnostics
+    # endpoint before paging, so the first-run report (with runbook links) is
+    # already attached to the incident when the on-call engineer opens it.
+    - matchers:
+        - severity="critical"
+      receiver: incident-diagnostics
+      continue: true
     - matchers:
         - severity="critical"
       receiver: pagerduty
@@ -20,9 +27,20 @@ receivers:
         channel: "#dorisio-alerts"
         send_resolved: true
         title: '{{ template "slack.default.title" . }}'
-        text: '{{ template "slack.default.text" . }}'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }} ({{ .Labels.severity }}){{ end }}
+Runbook: {{ index .CommonAnnotations "runbook_url" }}'
 
   - name: pagerduty
     pagerduty_configs:
       - routing_key: "$PAGERDUTY_ROUTING_KEY"
         send_resolved: true
+
+  - name: incident-diagnostics
+    webhook_configs:
+      - url: "http://backend:3000/api/v1/admin/incidents/diagnose"
+        send_resolved: true
+        http_config:
+          headers:
+            X-Diagnostics-Token: "$INCIDENT_DIAGNOSTICS_TOKEN"
+
+templates: []

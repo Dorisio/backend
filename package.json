@@ -26,6 +26,7 @@
     "db:migrate:dry-run": "tsx src/db/run-migrations.ts --dry-run",
     "db:rollback": "tsx src/db/run-migrations.ts --down",
     "worker": "tsx src/lib/workers/index.ts",
+    "diagnostics": "tsx scripts/diagnose-incident.ts",
     "jobs:status": "tsx src/lib/jobs/cli-status.ts",
     "quality:report": "tsx scripts/quality-report.ts",
     "quality:check": "pnpm test -- --coverage && QUALITY_ENFORCE=true pnpm quality:report",

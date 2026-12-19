@@ -13,6 +13,7 @@ import {
   startCpuProfile,
   stopCpuProfile,
 } from '../lib/profiling';
+import { recordRequestOutcome } from '../lib/metrics';
 
 const requestStartTimes = new WeakMap<FastifyRequest, number>();
 
@@ -30,6 +31,13 @@ export function profilingOnResponseHook(profiler: EndpointProfiler = defaultProf
     const routePath =
       (request.routeOptions as { url?: string } | undefined)?.url ?? request.url.split('?')[0];
     profiler.record(`${request.method} ${routePath}`, durationMs, reply.statusCode);
+    // Shared Prometheus series backing the alert rules in infra/monitoring.
+    recordRequestOutcome({
+      method: request.method,
+      url: request.url,
+      statusCode: reply.statusCode,
+      durationMs,
+    });
   };
 }
 

@@ -21,6 +21,7 @@ import {
   profilingOnResponseHook,
   profilingRoutes,
 } from './routes/profiling';
+import { incidentDiagnosticsRoutes } from './routes/incident-diagnostics';
 
 const app = Fastify({
   logger: true,
@@ -66,6 +67,7 @@ app.register(teamRoutes(new PrismaClient()));
 app.register(creatorOperationsRoutes(new PrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
+app.register(incidentDiagnosticsRoutes(prisma));
 
 // Start server
 const start = async () => {

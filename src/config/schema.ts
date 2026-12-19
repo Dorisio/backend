@@ -170,6 +170,8 @@ export const EnvSchemaObject = z.object({
   BACKUP_SECONDARY_DIRECTORY: z.string().default('./private/backups-secondary'),
   BACKUP_ENCRYPTION_KEY: optionalString,
   BACKUP_VERIFICATION_HISTORY_PATH: z.string().default('./private/backup-verification.jsonl'),
+  DIAGNOSTICS_BASE_URL: z.string().default('http://localhost:3000'),
+  INCIDENT_DIAGNOSTICS_TOKEN: optionalString,
 
   // ── Circuit breakers (external services) ──────────────────────────────
   CIRCUIT_BREAKER_FAILURE_THRESHOLD: num(0.5, { min: 0, max: 1 }),
@@ -395,6 +397,7 @@ export const SECRET_KEYS: ReadonlySet<string> = new Set([
   'DB_SSL_CERT',
   'DB_SSL_KEY',
   'BACKUP_ENCRYPTION_KEY',
+  'INCIDENT_DIAGNOSTICS_TOKEN',
 ]);
 
 /** True when `key` holds a credential whose value must never be logged. */
