@@ -4,9 +4,14 @@ import { getStorageAdapter } from './storage';
 
 const BATCH_SIZE = 5000;
 const TFA_BATCH_SIZE = 10000;
+const AUDIT_RETENTION_DAYS = 90;
 
 function yearsAgo(years: number, now: Date): Date {
   return new Date(now.getFullYear() - years, now.getMonth(), now.getDate());
+}
+
+function daysAgo(days: number, now: Date): Date {
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 }
 
 async function archiveRecords(
@@ -112,6 +117,17 @@ export async function cleanupAuditRetention(prisma: PrismaClient): Promise<void>
   await cleanupPaymentEvents(prisma);
   await cleanupRoleChanges(prisma);
   await cleanupTwoFactorEvents(prisma);
+}
+
+export async function cleanupAuditLog(
+  prisma: PrismaClient,
+  now = new Date(),
+): Promise<{ deleted: number }> {
+  const result = await prisma.auditLog.deleteMany({
+    where: { timestamp: { lt: daysAgo(AUDIT_RETENTION_DAYS, now) } },
+  });
+  logger.info(`Audit log retention cleanup: ${result.count} records deleted`);
+  return { deleted: result.count };
 }
 
 export async function processScheduledAccountDeletions(
