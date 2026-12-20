@@ -14,6 +14,8 @@ import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
 import { tipsRoutes } from './routes/tips';
+import { meRoutes } from './routes/me';
+import { creatorRegistrationRoutes } from './routes/creators-register';
 import { authRoutes } from './routes/auth';
 import { settingsRoutes } from './routes/settings';
 import {
