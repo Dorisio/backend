@@ -170,8 +170,10 @@ export const EnvSchemaObject = z.object({
   BACKUP_SECONDARY_DIRECTORY: z.string().default('./private/backups-secondary'),
   BACKUP_ENCRYPTION_KEY: optionalString,
   BACKUP_VERIFICATION_HISTORY_PATH: z.string().default('./private/backup-verification.jsonl'),
-  DIAGNOSTICS_BASE_URL: z.string().default('http://localhost:3000'),
-  INCIDENT_DIAGNOSTICS_TOKEN: optionalString,
+  MIGRATION_REQUIRE_BACKUP: bool(true),
+  MIGRATION_BACKUP_MAX_AGE_MS: int(86_400_000, { min: 60_000, max: 2_592_000_000 }),
+  MIGRATION_APPROVE_DANGEROUS: bool(false),
+  MIGRATION_BACKUP_COMMAND: optionalString,
 
   // ── Circuit breakers (external services) ──────────────────────────────
   CIRCUIT_BREAKER_FAILURE_THRESHOLD: num(0.5, { min: 0, max: 1 }),

@@ -127,6 +127,15 @@ Recommendations:
 | `BACKUP_ENCRYPTION_KEY`              | string | —                                     | 32-byte hex or base64                                          | **yes** | ✖          | AES-256-GCM backup key                                                 |
 | `BACKUP_VERIFICATION_HISTORY_PATH`   | string | `./private/backup-verification.jsonl` | file path                                                      | no      | ✅         | Append-only verification history                                       |
 
+## Migrations
+
+| Variable                       | Type   | Default    | Range/Values      | Secret  | Hot reload | Description                                                                 |
+| ------------------------------- | ------ | ---------- | ----------------- | ------- | ---------- | --------------------------------------------------------------------------- |
+| `MIGRATION_REQUIRE_BACKUP`      | bool   | `true`     | —                 | no      | ✖          | Require a fresh backup before applying migrations                           |
+| `MIGRATION_BACKUP_MAX_AGE_MS`   | int    | `86400000` | 60000–2592000000  | no      | ✖          | Maximum age of a backup artifact that still satisfies the migration gate     |
+| `MIGRATION_APPROVE_DANGEROUS`   | bool   | `false`    | —                 | no      | ✖          | Pre-approve dangerous migration statements (same as `--approve-dangerous`)   |
+| `MIGRATION_BACKUP_COMMAND`      | string | —          | executable name   | no      | ✖          | Overrides the `pg_dump` executable used for pre-migration backups            |
+
 ## Circuit breakers (external services)
 
 See `src/lib/circuit-breaker/` (issue #22).

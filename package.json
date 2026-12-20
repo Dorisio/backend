@@ -24,6 +24,7 @@
     "prisma:studio": "prisma studio",
     "db:migrate": "tsx src/db/run-migrations.ts --up",
     "db:migrate:dry-run": "tsx src/db/run-migrations.ts --dry-run",
+    "db:migrate:approve": "tsx src/db/run-migrations.ts --up --approve-dangerous",
     "db:rollback": "tsx src/db/run-migrations.ts --down",
     "worker": "tsx src/lib/workers/index.ts",
     "diagnostics": "tsx scripts/diagnose-incident.ts",
