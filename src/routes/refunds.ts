@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
+import { parseStatusOrReply, RefundStatusSchema } from '../lib/status-enums';
 
 interface RefundRequest {
   paymentId: string;
@@ -94,11 +95,11 @@ export function refundRoutes(prisma: Pick<PrismaClient, 'refund' | 'payment' | '
       const refund = await prisma.refund.findFirst({ where: { providerRef: refundObject.id } });
       if (!refund) return reply.status(404).send({ error: 'Refund not found' });
 
-      const status = refundObject.status === 'succeeded'
-        ? 'succeeded'
-        : refundObject.status === 'failed'
-          ? 'failed'
-          : 'pending';
+      const status =
+        refundObject.status === undefined
+          ? 'pending'
+          : parseStatusOrReply(reply, RefundStatusSchema, refundObject.status, 'status');
+      if (!status) return reply;
       await prisma.refund.update({ where: { id: refund.id }, data: { status } });
       await prisma.paymentEvent.create({
         data: {
