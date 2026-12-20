@@ -5,6 +5,7 @@ import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
 import { getPoolHealthStatus } from './db/connection';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
+import { corsPlugin } from './lib/cors';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -15,6 +16,8 @@ import { creatorOperationsRoutes } from './routes/creator-operations';
 import { tipsRoutes } from './routes/tips';
 import { meRoutes } from './routes/me';
 import { creatorRegistrationRoutes } from './routes/creators-register';
+import { authRoutes } from './routes/auth';
+import { settingsRoutes } from './routes/settings';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -36,6 +39,7 @@ const app = Fastify({
 });
 
 registerBodyLimitErrorHandler(app);
+app.register(corsPlugin);
 
 // Health check route
 app.get('/health', async () => {
@@ -81,8 +85,8 @@ app.register(refundRoutes(createAuditedPrismaClient()));
 app.register(emailChangeRoutes(createAuditedPrismaClient()));
 app.register(teamRoutes(createAuditedPrismaClient()));
 app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
-app.register(meRoutes(createAuditedPrismaClient()));
-app.register(creatorRegistrationRoutes(createAuditedPrismaClient()));
+app.register(authRoutes(createAuditedPrismaClient()));
+app.register(settingsRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 
