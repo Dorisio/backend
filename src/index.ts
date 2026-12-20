@@ -1,6 +1,9 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { config } from './config/env';
+import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
+import { getPoolHealthStatus } from './db/connection';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
 import { validateIdParams } from './middleware/validation';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
@@ -10,6 +13,7 @@ import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
+import { tipsRoutes } from './routes/tips';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -22,6 +26,8 @@ import {
   profilingOnResponseHook,
   profilingRoutes,
 } from './routes/profiling';
+import { installSensitiveQueryAudit } from './lib/sensitive-query-audit';
+import { initializeCronJobs } from './lib/cron-jobs';
 
 const app = Fastify({
   logger: true,
@@ -32,10 +38,12 @@ registerBodyLimitErrorHandler(app);
 
 // Health check route
 app.get('/health', async () => {
+  const dbHealth = getPoolHealthStatus();
   return {
-    status: 'ok',
+    status: dbHealth.status,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
+    db: dbHealth,
   };
 });
 
@@ -48,6 +56,7 @@ app.get('/readiness', async () => {
 });
 
 const prisma = new PrismaClient();
+installSensitiveQueryAudit(prisma);
 
 // Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
 app.addHook('onRequest', profilingOnRequestHook());
@@ -60,19 +69,26 @@ app.addHook('onSend', cacheSendHook);
 app.addHook('onResponse', profilingOnResponseHook());
 
 // Public creator discovery feed
-app.register(creatorDiscoveryRoutes(new PrismaClient()));
-app.register(webhookRoutes(new PrismaClient()));
-app.register(assetsRoutes(new PrismaClient()));
-app.register(refundRoutes(new PrismaClient()));
-app.register(emailChangeRoutes(new PrismaClient()));
-app.register(teamRoutes(new PrismaClient()));
-app.register(creatorOperationsRoutes(new PrismaClient()));
+const createAuditedPrismaClient = (): PrismaClient => {
+  const client = new PrismaClient();
+  installSensitiveQueryAudit(client);
+  return client;
+};
+
+app.register(creatorDiscoveryRoutes(createAuditedPrismaClient()));
+app.register(webhookRoutes(createAuditedPrismaClient()));
+app.register(assetsRoutes(createAuditedPrismaClient()));
+app.register(refundRoutes(createAuditedPrismaClient()));
+app.register(emailChangeRoutes(createAuditedPrismaClient()));
+app.register(teamRoutes(createAuditedPrismaClient()));
+app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 
 // Start server
 const start = async () => {
   try {
+    await initializeCronJobs(prisma);
     const port = parseInt(process.env.PORT || '3000', 10);
     await app.listen({ port, host: '0.0.0.0' });
     logger.info(`Server running on http://0.0.0.0:${port}`);

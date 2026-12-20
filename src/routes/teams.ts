@@ -1,6 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
-import { validateIdParams } from '../middleware/validation';
+import {
+  extractRequestContext,
+  logSecurityEvent,
+  SecurityEventTypes,
+} from '../lib/security-events';
 
 type TeamRole = 'owner' | 'admin' | 'member';
 type TeamMemberStatus = 'active' | 'removed';
@@ -126,6 +130,7 @@ export function calculatePayoutSplits(
 
 interface TeamManagementPrisma extends PrismaLike {
   $transaction?: <T>(fn: (tx: TeamManagementPrisma) => Promise<T>) => Promise<T>;
+  securityEvent?: PrismaClient['securityEvent'];
 }
 
 export function teamRoutes(prisma: TeamManagementPrisma) {
@@ -284,6 +289,27 @@ export function teamRoutes(prisma: TeamManagementPrisma) {
           status: targetStatus,
         },
       });
+
+      if (targetRole !== target.role && prisma.securityEvent) {
+        const { ip, userAgent } = extractRequestContext(request);
+        await logSecurityEvent(
+          { securityEvent: prisma.securityEvent },
+          {
+            userId: actor.creatorId,
+            eventType: SecurityEventTypes.PERMISSION_CHANGED,
+            description: `Team ${id} member ${updated.creatorId} role changed from ${target.role} to ${targetRole}`,
+            ip,
+            userAgent,
+            metadata: {
+              teamId: id,
+              targetMemberId: updated.id,
+              targetCreatorId: updated.creatorId,
+              previousRole: target.role,
+              newRole: targetRole,
+            },
+          }
+        );
+      }
 
       return reply.status(200).send({ member: updated, auditLogged: true });
     });
