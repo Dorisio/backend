@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { config } from './config/env';
 import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
+import { getPoolHealthStatus } from './db/connection';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
@@ -33,10 +34,12 @@ registerBodyLimitErrorHandler(app);
 
 // Health check route
 app.get('/health', async () => {
+  const dbHealth = getPoolHealthStatus();
   return {
-    status: 'ok',
+    status: dbHealth.status,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
+    db: dbHealth,
   };
 });
 
