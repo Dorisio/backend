@@ -1,3 +1,6 @@
+import { randomBytes } from 'node:crypto';
+import http from 'node:http';
+import type { Socket } from 'node:net';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -8,9 +11,140 @@ import {
 } from './index';
 
 interface GraphQLWsClient {
-  ws: WebSocket;
   nextMessage: <T = any>(timeoutMs?: number) => Promise<T>;
   close: () => Promise<void>;
+}
+
+function encodeClientFrame(opcode: number, payload: Buffer): Buffer {
+  const mask = randomBytes(4);
+  const len = payload.length;
+  let header: Buffer;
+  if (len < 126) {
+    header = Buffer.alloc(6);
+    header[0] = 0x80 | opcode;
+    header[1] = 0x80 | len;
+    mask.copy(header, 2);
+  } else if (len < 65536) {
+    header = Buffer.alloc(8);
+    header[0] = 0x80 | opcode;
+    header[1] = 0x80 | 126;
+    header.writeUInt16BE(len, 2);
+    mask.copy(header, 4);
+  } else {
+    header = Buffer.alloc(14);
+    header[0] = 0x80 | opcode;
+    header[1] = 0x80 | 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+    mask.copy(header, 10);
+  }
+  const masked = Buffer.allocUnsafe(len);
+  for (let i = 0; i < len; i++) {
+    masked[i] = payload[i] ^ mask[i & 3];
+  }
+  return Buffer.concat([header, masked]);
+}
+
+function connectGraphQLWs(url: string): Promise<{
+  sendJson: (data: unknown) => void;
+  nextMessage: <T = any>(timeoutMs?: number) => Promise<T>;
+  close: () => Promise<void>;
+}> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const key = randomBytes(16).toString('base64');
+    const req = http.request({
+      hostname: parsed.hostname,
+      port: Number(parsed.port),
+      path: `${parsed.pathname}${parsed.search}`,
+      method: 'GET',
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Key': key,
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Protocol': 'graphql-ws',
+      },
+    });
+
+    req.on('error', reject);
+    req.on('upgrade', (_res, socket: Socket, head: Buffer) => {
+      const queue: any[] = [];
+      const waiters: Array<(msg: any) => void> = [];
+      let buffer = head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
+
+      const processFrames = () => {
+        while (buffer.length >= 2) {
+          const opcode = buffer[0] & 0x0f;
+          const isMasked = (buffer[1] & 0x80) !== 0;
+          let payloadLen = buffer[1] & 0x7f;
+          let offset = 2;
+
+          if (payloadLen === 126) {
+            if (buffer.length < 4) return;
+            payloadLen = buffer.readUInt16BE(2);
+            offset = 4;
+          } else if (payloadLen === 127) {
+            if (buffer.length < 10) return;
+            payloadLen = Number(buffer.readBigUInt64BE(2));
+            offset = 10;
+          }
+
+          if (isMasked) offset += 4;
+          if (buffer.length < offset + payloadLen) return;
+
+          const payload = buffer.subarray(offset, offset + payloadLen);
+          buffer = buffer.subarray(offset + payloadLen);
+
+          if (opcode === 0x1) {
+            const msg = JSON.parse(payload.toString('utf8'));
+            const waiter = waiters.shift();
+            if (waiter) waiter(msg);
+            else queue.push(msg);
+          } else if (opcode === 0x8) {
+            socket.end();
+          } else if (opcode === 0x9) {
+            socket.write(encodeClientFrame(0xA, payload));
+          }
+        }
+      };
+
+      socket.on('data', (chunk: Buffer) => {
+        buffer = Buffer.concat([buffer, chunk]);
+        processFrames();
+      });
+
+      if (buffer.length > 0) processFrames();
+
+      resolve({
+        sendJson: (data: unknown) => {
+          socket.write(encodeClientFrame(0x1, Buffer.from(JSON.stringify(data), 'utf8')));
+        },
+        nextMessage: <T = any>(timeoutMs = 3000): Promise<T> => {
+          if (queue.length > 0) {
+            return Promise.resolve(queue.shift() as T);
+          }
+          return new Promise((resMsg, rejMsg) => {
+            const timer = setTimeout(
+              () => rejMsg(new Error('Timed out waiting for WS message')),
+              timeoutMs
+            );
+            waiters.push((msg) => {
+              clearTimeout(timer);
+              resMsg(msg as T);
+            });
+          });
+        },
+        close: async () => {
+          if (!socket.destroyed) {
+            socket.write(encodeClientFrame(0x8, Buffer.alloc(0)));
+            socket.destroy();
+          }
+        },
+      });
+    });
+
+    req.end();
+  });
 }
 
 async function createSubscriptionClient(
@@ -19,63 +153,26 @@ async function createSubscriptionClient(
   query: string,
   variables?: Record<string, unknown>
 ): Promise<GraphQLWsClient> {
-  const ws = new WebSocket(url, 'graphql-ws');
-  const queue: any[] = [];
-  const waiters: Array<(msg: any) => void> = [];
+  const client = await connectGraphQLWs(url);
 
-  ws.addEventListener('message', (event) => {
-    const parsed = JSON.parse(String(event.data));
-    const waiter = waiters.shift();
-    if (waiter) {
-      waiter(parsed);
-    } else {
-      queue.push(parsed);
-    }
-  });
-
-  const nextMessage = <T = any>(timeoutMs = 3000): Promise<T> => {
-    if (queue.length > 0) {
-      return Promise.resolve(queue.shift() as T);
-    }
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`Timed out waiting for WS message (${id})`)), timeoutMs);
-      waiters.push((msg) => {
-        clearTimeout(timer);
-        resolve(msg as T);
-      });
-    });
-  };
-
-  await new Promise<void>((resolve, reject) => {
-    ws.addEventListener('open', () => resolve(), { once: true });
-    ws.addEventListener('error', (err) => reject(err), { once: true });
-  });
-
-  ws.send(JSON.stringify({ type: 'connection_init', payload: {} }));
-  const ack = await nextMessage();
+  client.sendJson({ type: 'connection_init', payload: {} });
+  const ack = await client.nextMessage();
   if (ack.type !== 'connection_ack') {
     throw new Error(`Expected connection_ack, got ${JSON.stringify(ack)}`);
   }
 
-  ws.send(
-    JSON.stringify({
-      id,
-      type: 'start',
-      payload: { query, variables },
-    })
-  );
+  client.sendJson({
+    id,
+    type: 'start',
+    payload: { query, variables },
+  });
 
   // Allow Mercurius to register the subscription iterator before publishing.
   await new Promise((resolve) => setTimeout(resolve, 30));
 
   return {
-    ws,
-    nextMessage,
-    close: async () => {
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-        ws.close();
-      }
-    },
+    nextMessage: client.nextMessage,
+    close: client.close,
   };
 }
 
