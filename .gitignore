@@ -14,3 +14,4 @@ yarn-debug.log*
 *.swp
 *.swo
 profiling-data/
+private/
