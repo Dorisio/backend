@@ -7,16 +7,25 @@ export interface ApiErrorPayload {
   details?: Record<string, unknown>;
 }
 
+export interface ApiVersionMeta {
+  apiVersion: string;
+  deprecated?: boolean;
+  migrationGuideUrl?: string;
+  warning?: string;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
   error?: ApiErrorPayload;
+  meta?: ApiVersionMeta;
   timestamp: string;
 }
 
 export interface ApiErrorResponse {
   success: false;
   error: ApiErrorPayload;
+  meta?: ApiVersionMeta;
   timestamp: string;
 }
 
