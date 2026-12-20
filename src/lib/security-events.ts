@@ -17,7 +17,7 @@ export const SecurityEventTypes = {
 
 export type SecurityEventType =
   | (typeof SecurityEventTypes)[keyof typeof SecurityEventTypes]
-  | (string & {});
+  | (string & NonNullable<unknown>);
 
 export type SecuritySeverity = 'info' | 'warning' | 'critical';
 

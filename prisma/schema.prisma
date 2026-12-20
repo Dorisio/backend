@@ -609,6 +609,24 @@ model AuditLog {
   @@index([timestamp])
 }
 
+model SecurityEvent {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  eventType   String
+  description String
+  ip          String?
+  userAgent   String?
+  severity    String   @default("info") // info, warning, critical
+  metadata    Json?
+  timestamp   DateTime @default(now())
+
+  @@index([userId, timestamp])
+  @@index([eventType, timestamp])
+  @@index([ip, timestamp])
+  @@index([timestamp])
+}
+
 enum RefundStatus {
   pending
   succeeded
