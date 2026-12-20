@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { config } from './config/env';
+import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
