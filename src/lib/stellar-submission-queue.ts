@@ -17,9 +17,17 @@ export interface StellarSubmissionJobData {
   assetDecimals: number;
 }
 
+/** Attempts per submission job before the tip is marked failed. */
+export const STELLAR_SUBMISSION_MAX_ATTEMPTS = 5;
+
+/** Retry delay: 2^attemptsMade seconds, capped at 32s (2s, 4s, 8s, 16s). */
+export function stellarBackoffDelayMs(attemptsMade: number): number {
+  return Math.min(2 ** attemptsMade, 32) * 1_000;
+}
+
 let queue: Queue<StellarSubmissionJobData> | null = null;
 
-function redisConnection() {
+export function redisConnection() {
   const url = new URL(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
   return {
     host: url.hostname,
@@ -34,8 +42,8 @@ export function getStellarSubmissionQueue(): Queue<StellarSubmissionJobData> {
     queue = new Queue<StellarSubmissionJobData>(STELLAR_SUBMISSION_QUEUE, {
       connection: redisConnection(),
       defaultJobOptions: {
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 2_000 },
+        attempts: STELLAR_SUBMISSION_MAX_ATTEMPTS,
+        backoff: { type: 'custom' },
         removeOnComplete: 1_000,
         removeOnFail: 5_000,
       },

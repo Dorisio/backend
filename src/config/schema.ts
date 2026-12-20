@@ -230,6 +230,7 @@ export const EnvSchemaObject = z.object({
   STELLAR_HORIZON_URL: z.string().default('https://horizon-testnet.stellar.org'),
   STELLAR_HORIZON_TIMEOUT_MS: int(60_000, { min: 1_000, max: 600_000 }),
   STELLAR_SERVER_SECRET_KEY: optionalString,
+  STELLAR_CONFIRMATION_POLL_INTERVAL_MS: int(10_000, { min: 1_000, max: 600_000 }),
   USDC_CONTRACT_ID: optionalString,
   USDC_ISSUER: optionalString,
 

@@ -13,6 +13,8 @@ import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
 import { tipsRoutes } from './routes/tips';
+import { meRoutes } from './routes/me';
+import { creatorRegistrationRoutes } from './routes/creators-register';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -79,6 +81,8 @@ app.register(refundRoutes(createAuditedPrismaClient()));
 app.register(emailChangeRoutes(createAuditedPrismaClient()));
 app.register(teamRoutes(createAuditedPrismaClient()));
 app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
+app.register(meRoutes(createAuditedPrismaClient()));
+app.register(creatorRegistrationRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 
