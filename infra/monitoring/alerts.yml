@@ -51,6 +51,17 @@ groups:
           description: Check pool sizing, database availability, and slow-query metrics.
           runbook_url: https://github.com/Dorisio/backend/blob/main/docs/runbooks/database-slow.md
 
+      - alert: DorisioDatabasePoolExhaustion
+        expr: dorisio_db_pool_waiting_clients > 5
+        for: 1m
+        labels:
+          severity: critical
+          service: dorisio-backend
+        annotations:
+          summary: Database connection pool is exhausted
+          description: More than 5 clients are queued waiting for a database connection. Increase DB_POOL_MAX or reduce per-replica pool pressure.
+          runbook_url: https://github.com/Dorisio/backend/blob/main/docs/runbooks/database.md
+
       - alert: DorisioPostgresExporterMissing
         expr: up{job="postgres"} == 0
         for: 2m

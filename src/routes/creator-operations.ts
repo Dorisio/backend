@@ -11,6 +11,7 @@ import { ErrorCodes } from '../utils/errors';
 import { requireAdmin, resolveActor } from '../utils/actor';
 import { logger } from '../utils/logger';
 import { getMediaUploadBodyLimitBytes } from '../lib/body-limit';
+import { validateWhitelistedAsset } from '../lib/stellar/validation';
 
 const execFileAsync = promisify(execFile);
 const MAX_MEDIA_PER_TIP = 4;
@@ -203,7 +204,7 @@ export function creatorProfileRoutes(prisma: Pick<PrismaClient, 'creator' | 'use
 
 type CommercePrisma = Pick<
   PrismaClient,
-  'user' | 'creator' | 'accountFreeze' | 'tip' | 'tipMedia' | 'payout' | 'webhook'
+  'user' | 'creator' | 'accountFreeze' | 'tip' | 'tipMedia' | 'payout' | 'webhook' | 'stellarAsset'
 >;
 
 export function creatorCommerceRoutes(prisma: CommercePrisma) {
@@ -243,6 +244,17 @@ export function creatorCommerceRoutes(prisma: CommercePrisma) {
               ErrorCodes.VALIDATION_ERROR
             )
           );
+      }
+
+      const assetValidation = await validateWhitelistedAsset(prisma, {
+        assetCode: body.assetCode,
+        currency: body.currency,
+        assetIssuer: body.assetIssuer,
+      });
+      if (assetValidation.ok === false) {
+        return reply
+          .status(400)
+          .send(formatError(assetValidation.message, ErrorCodes.INVALID_CURRENCY));
       }
 
       const creator = await prisma.creator.findUnique({
@@ -290,6 +302,10 @@ export function creatorCommerceRoutes(prisma: CommercePrisma) {
           fromUserId: actor.id,
           creatorId: creator.id,
           amount,
+          assetId: assetValidation.asset.id,
+          assetCode: assetValidation.asset.code,
+          assetIssuer: assetValidation.asset.issuer,
+          assetDecimals: assetValidation.asset.decimals,
           message: typeof body.message === 'string' ? body.message : null,
           status: 'pending',
           idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : null,
@@ -1103,7 +1119,15 @@ export function referralTierRoutes(prisma: TierPrisma) {
 
 type OperationsPrisma = Pick<
   PrismaClient,
-  'user' | 'creator' | 'accountFreeze' | 'tip' | 'tipMedia' | 'payout' | 'webhook' | 'referralTier'
+  | 'user'
+  | 'creator'
+  | 'accountFreeze'
+  | 'tip'
+  | 'tipMedia'
+  | 'payout'
+  | 'webhook'
+  | 'referralTier'
+  | 'stellarAsset'
 > &
   Partial<Pick<PrismaClient, 'mediaQuota'>>;
 
