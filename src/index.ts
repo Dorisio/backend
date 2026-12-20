@@ -32,6 +32,7 @@ import {
 } from './routes/profiling';
 import { installSensitiveQueryAudit } from './lib/sensitive-query-audit';
 import { initializeCronJobs } from './lib/cron-jobs';
+import { installDatabaseCircuitBreaker } from './lib/database-circuit-breaker';
 
 const app = Fastify({
   logger: true,
@@ -62,6 +63,7 @@ app.get('/readiness', async () => {
 
 const prisma = new PrismaClient();
 installSensitiveQueryAudit(prisma);
+installDatabaseCircuitBreaker(prisma);
 
 // Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
 app.addHook('onRequest', profilingOnRequestHook());
@@ -75,6 +77,7 @@ app.addHook('onResponse', profilingOnResponseHook());
 const createAuditedPrismaClient = (): PrismaClient => {
   const client = new PrismaClient();
   installSensitiveQueryAudit(client);
+  installDatabaseCircuitBreaker(client);
   return client;
 };
 
