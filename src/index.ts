@@ -12,6 +12,7 @@ import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
+import { tipsRoutes } from './routes/tips';
 import {
   cacheRequestHook,
   cacheSendHook,
