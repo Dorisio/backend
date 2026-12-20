@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setStorageAdapter } from './storage';
 import {
+  cleanupAuditLog,
   cleanupAuditRetention,
   cleanupPaymentEvents,
   processScheduledAccountDeletions,
@@ -50,6 +51,25 @@ describe('audit and account retention cleanup', () => {
     expect(puts).toHaveLength(2);
     expect(puts[0]).toContain('role-changes');
     expect(puts[1]).toContain('two-factor-events');
+  });
+
+  it('deletes sensitive query audit records older than 90 days', async () => {
+    const deleteMany = vi.fn().mockResolvedValue({ count: 3 });
+    const now = new Date('2026-12-18T18:30:24.000Z');
+
+    const result = await cleanupAuditLog(
+      { auditLog: { deleteMany } } as never,
+      now,
+    );
+
+    expect(result).toEqual({ deleted: 3 });
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        timestamp: {
+          lt: new Date('2026-09-19T18:30:24.000Z'),
+        },
+      },
+    });
   });
 
   it('processes due scheduled deletions idempotently', async () => {
