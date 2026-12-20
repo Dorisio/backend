@@ -1,9 +1,10 @@
 import Fastify from 'fastify';
-import { PrismaClient } from '@prisma/client';
 import { config } from './config/env';
 import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
 import { getPoolHealthStatus } from './db/connection';
+import { createMonitoredPrismaClient } from './db/prisma-performance';
+import { installQueryCacheInvalidation } from './db/query-cache';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
 import { corsPlugin } from './lib/cors';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
@@ -18,6 +19,7 @@ import { meRoutes } from './routes/me';
 import { creatorRegistrationRoutes } from './routes/creators-register';
 import { authRoutes } from './routes/auth';
 import { settingsRoutes } from './routes/settings';
+import { dataExportRoutes } from './routes/data-export';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -60,8 +62,8 @@ app.get('/readiness', async () => {
   };
 });
 
-const prisma = new PrismaClient();
-installSensitiveQueryAudit(prisma);
+// Query metrics and slow-query logging (#397); writes invalidate cached reads (#398).
+const prisma = createMonitoredPrismaClient(installQueryCacheInvalidation, installSensitiveQueryAudit);
 
 // Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
 app.addHook('onRequest', profilingOnRequestHook());
@@ -72,11 +74,8 @@ app.addHook('onSend', cacheSendHook);
 app.addHook('onResponse', profilingOnResponseHook());
 
 // Public creator discovery feed
-const createAuditedPrismaClient = (): PrismaClient => {
-  const client = new PrismaClient();
-  installSensitiveQueryAudit(client);
-  return client;
-};
+const createAuditedPrismaClient = () =>
+  createMonitoredPrismaClient(installQueryCacheInvalidation, installSensitiveQueryAudit);
 
 app.register(creatorDiscoveryRoutes(createAuditedPrismaClient()));
 app.register(webhookRoutes(createAuditedPrismaClient()));
@@ -87,6 +86,7 @@ app.register(teamRoutes(createAuditedPrismaClient()));
 app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
 app.register(authRoutes(createAuditedPrismaClient()));
 app.register(settingsRoutes(createAuditedPrismaClient()));
+app.register(dataExportRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 

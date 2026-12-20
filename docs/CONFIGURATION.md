@@ -80,7 +80,12 @@ DATABASE_URL={{ DATABASE_URL }}    # or an injected secrets provider
 | `DB_STATEMENT_TIMEOUT_MS`            | int    | `10000`                               | 0–600000                                                       | no      | ✅         | Per-statement server timeout                                           |
 | `DB_SLOW_QUERY_THRESHOLD_MS`         | int    | `200`                                 | 1–60000                                                        | no      | ✅         | Slow-query log threshold (#12)                                         |
 | `DB_LOG_QUERIES`                     | bool   | `false`                               | —                                                              | no      | ✅         | Log every SQL statement (development only)                             |
+| `DB_SLOW_QUERY_ALERT_RATIO` | number | `0.05` | 0–1 | no | ✖ | Slow-query share of the rolling window that raises an alert (#397) |
+| `DB_SLOW_QUERY_ALERT_WINDOW_MS` | int | `300000` | 10000–3600000 | no | ✖ | Rolling window for the slow-query rate |
+| `DB_SLOW_QUERY_ALERT_MIN_SAMPLES` | int | `20` | 1–100000 | no | ✖ | Queries the window must hold before the rate can alert |
+| `DB_SLOW_QUERY_EXPLAIN` | bool | `false` | — | no | ✖ | EXPLAIN slow SELECTs and log the indexes used (always on in development) |
 | `DB_QUERY_CACHE_ENABLED`             | bool   | `true`                                | —                                                              | no      | ✅         | Read-query result cache (#12)                                          |
+| `DB_QUERY_CACHE_STORE` | enum | `memory` | `memory` `redis` | no | ✖ | Query cache store; `redis` (shared, via `REDIS_URL`) falls back to memory on errors (#398) |
 | `DB_QUERY_CACHE_TTL_MS`              | int    | `60000`                               | 1000–300000                                                    | no      | ✅         | Default cache TTL                                                      |
 | `DB_QUERY_CACHE_MAX_TTL_MS`          | int    | `300000`                              | 1000–600000                                                    | no      | ✅         | Hard TTL upper bound                                                   |
 | `DB_QUERY_CACHE_MAX_ENTRIES`         | int    | `1000`                                | 10–100000                                                      | no      | ✅         | Cache size limit                                                       |
@@ -138,7 +143,7 @@ Recommendations:
 
 ## Circuit breakers (external services)
 
-See `src/lib/circuit-breaker/` (issue #22).
+See `src/lib/circuit-breaker/` (issues #22, #399). The Stellar Horizon breaker wraps every Horizon call made by the workers (`src/lib/workers/index.ts`).
 
 | Variable                            | Type   | Default | Range/Values | Secret | Hot reload | Description                                                   |
 | ----------------------------------- | ------ | ------- | ------------ | ------ | ---------- | ------------------------------------------------------------- |
@@ -209,6 +214,16 @@ See `src/lib/circuit-breaker/` (issue #22).
 | `STELLAR_HORIZON_TIMEOUT_MS` | int    | `60000`                               | 1000–600000                      | no      | ✅         | Per-request timeout                                                                      |
 | `STELLAR_SERVER_SECRET_KEY`  | string | —                                     | Stellar secret key (S…)          | **yes** | ✖          | Server keypair for SEP-10 style wallet challenges; absent = wallet verification disabled |
 | `STELLAR_CONFIRMATION_POLL_INTERVAL_MS` | int | `10000` | 1000–600000 | no | ✖ | How often the worker polls Horizon for submitted tip confirmations |
+
+## Personal data export
+
+See [DATA_EXPORT.md](./DATA_EXPORT.md) (issue #400).
+
+| Variable | Type | Default | Range/Values | Secret | Hot reload | Description |
+| -------- | ---- | ------- | ------------ | ------ | ---------- | ----------- |
+| `DATA_EXPORT_DIRECTORY` | string | `./private/exports` | path | no | ✖ | Where export archives and their manifests are written |
+| `DATA_EXPORT_LINK_TTL_MS` | int | `604800000` | 60000–2592000000 | no | ✖ | Download link and archive lifetime (7 days) |
+| `DATA_EXPORT_MAX_ROWS` | int | `50000` | 100–1000000 | no | ✖ | Row cap per section (tips sent/received, payouts); hitting it is flagged in the export |
 | `USDC_CONTRACT_ID`           | string | —                                     | Contract ID                      | no      | ✖          | Soroban USDC contract                                                                    |
 | `USDC_ISSUER`                | string | —                                     | Stellar public key (G…)          | no      | ✖          | USDC issuer account                                                                      |
 

@@ -7,6 +7,7 @@ import {
   stellarBackoffDelayMs,
   type StellarSubmissionJobData,
 } from '../stellar-submission-queue';
+import { CircuitOpenError } from '../circuit-breaker/circuit-breaker';
 import { horizonErrorInfo, isHorizonNotFound, isPermanentSubmissionError } from './horizon-errors';
 
 /** Signed transactions expire after this many seconds if they never reach a ledger. */
@@ -193,10 +194,18 @@ export async function processStellarSubmission(
   } catch (error) {
     const permanent = error instanceof UnrecoverableError || isPermanentSubmissionError(error);
     const lastAttempt = attempt.attemptsMade + 1 >= attempt.maxAttempts;
-    logger.error(
-      { tipId: tip.id, attempt: attempt.attemptsMade + 1, permanent, ...horizonErrorInfo(error) },
-      'Stellar submission failed'
-    );
+    if (error instanceof CircuitOpenError) {
+      // Horizon is known to be down: nothing was sent, the job retries later.
+      logger.warn(
+        { tipId: tip.id, attempt: attempt.attemptsMade + 1, retryAfterMs: error.retryAfterMs },
+        'Stellar submission deferred: Horizon circuit is open'
+      );
+    } else {
+      logger.error(
+        { tipId: tip.id, attempt: attempt.attemptsMade + 1, permanent, ...horizonErrorInfo(error) },
+        'Stellar submission failed'
+      );
+    }
     if (permanent || lastAttempt) {
       await deps.prisma.tip.updateMany({
         where: { id: tip.id, status: 'pending' },

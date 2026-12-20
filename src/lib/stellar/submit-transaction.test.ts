@@ -10,6 +10,8 @@ import { UnrecoverableError } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 import { applyAssetFee, processStellarSubmission } from './submit-transaction';
 import { stellarBackoffDelayMs } from '../stellar-submission-queue';
+import { CircuitBreaker, CircuitOpenError } from '../circuit-breaker/circuit-breaker';
+import { isHorizonOutage, withHorizonCircuitBreaker } from '../circuit-breaker/horizon';
 
 type Row = Record<string, any>;
 
@@ -249,5 +251,31 @@ describe('processStellarSubmission', () => {
       transactionHash: 'd'.repeat(64),
     });
     expect(horizon.submitTransaction).not.toHaveBeenCalled();
+  });
+
+  it('defers without failing the tip while the Horizon circuit is open', async () => {
+    const { tip, deps, horizon, submitted, job } = setup();
+    const breaker = new CircuitBreaker({
+      name: 'stellar-submit-test',
+      failureThreshold: 0.5,
+      successThreshold: 2,
+      resetTimeoutMs: 30_000,
+      timeoutMs: 0,
+      rollingWindowMs: 60_000,
+      volumeThreshold: 1,
+      isFailure: isHorizonOutage,
+    });
+    horizon.loadAccount.mockRejectedValueOnce(horizonError(503));
+    const protectedDeps = { ...deps, horizon: withHorizonCircuitBreaker(horizon, breaker) };
+
+    await expect(processStellarSubmission(job, first, protectedDeps)).rejects.toThrow('503');
+    expect(breaker.currentState).toBe('OPEN');
+
+    const calls = horizon.loadAccount.mock.calls.length;
+    await expect(processStellarSubmission(job, { attemptsMade: 1, maxAttempts: 5 }, protectedDeps)).rejects.toBeInstanceOf(CircuitOpenError);
+    await expect(processStellarSubmission(job, { attemptsMade: 1, maxAttempts: 5 }, protectedDeps)).rejects.not.toBeInstanceOf(UnrecoverableError);
+    expect(horizon.loadAccount.mock.calls.length).toBe(calls);
+    expect(submitted).toHaveLength(0);
+    expect(tip.status).toBe('pending');
   });
 });

@@ -12,6 +12,7 @@ import { cleanupTipMedia } from './tip-media-cleanup';
 import { cleanupVerificationDocuments } from './verification-document-cleanup';
 import { expireVerificationRequests } from './verification-request-expiry';
 import { cleanupAuditLog } from './retention-cleanup';
+import { DataExportService, dataExportOptionsFromConfig } from './data-export';
 
 export interface CronJob {
   name: string;
@@ -179,6 +180,16 @@ export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobS
     schedule: '0 3 * * *',
     handler: async () => {
       await cleanupAuditLog(prisma);
+    },
+  });
+
+  // Hourly: delete personal data export archives whose download link expired (#400)
+  scheduler.schedule({
+    name: 'data-export-cleanup',
+    schedule: '15 * * * *',
+    handler: async () => {
+      const removed = await new DataExportService(prisma, dataExportOptionsFromConfig()).purgeExpired();
+      if (removed > 0) logger.info({ removed }, 'Expired data exports deleted');
     },
   });
 

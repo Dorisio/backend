@@ -62,6 +62,23 @@ groups:
           description: More than 5 clients are queued waiting for a database connection. Increase DB_POOL_MAX or reduce per-replica pool pressure.
           runbook_url: https://github.com/Dorisio/backend/blob/main/docs/runbooks/database.md
 
+      - alert: DorisioSlowQueryRateHigh
+        expr: |
+          (
+            sum(rate(dorisio_db_slow_query_total[5m]))
+            /
+            clamp_min(sum(rate(dorisio_db_query_count_total[5m])), 1e-9)
+          ) > 0.05
+          and sum(rate(dorisio_db_query_count_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: dorisio-backend
+        annotations:
+          summary: More than 5% of database queries are slow
+          description: Over 5% of Prisma queries took longer than DB_SLOW_QUERY_THRESHOLD_MS for 10 minutes. Check the "Slow database query" / "Slow SQL statement" logs for the models, operations and indexes involved.
+          runbook_url: https://github.com/Dorisio/backend/blob/main/docs/QUERY_PERFORMANCE.md
+
       - alert: DorisioPostgresExporterMissing
         expr: up{job="postgres"} == 0
         for: 2m

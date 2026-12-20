@@ -5,65 +5,90 @@ Issue #12. Companion document to [INDEXING.md](./INDEXING.md) (index layout) and
 
 ## What is instrumented
 
-### Prisma (the ORM)
+### Prisma (the ORM), issue #397
 
-`src/db/prisma-performance.ts` wraps the client in a Prisma query extension
-`$extends`) that is installed once, in `src/index.ts`:
+`src/db/prisma-performance.ts` builds every Prisma client the API and the
+workers use (`createMonitoredPrismaClient()` in `src/index.ts` and
+`src/lib/workers/index.ts`). A `$use` middleware times every operation, reads
+and writes, on every model. It is registered last, so the durations cover the
+database call only, not the audit or cache middleware.
 
-```ts
-const { client, monitor } = createInstrumentedPrismaClient();
-```
+| Metric | Type | Labels |
+|--------|------|--------|
+| `dorisio_db_query_count_total` | counter | `model`, `operation`, `status` (`success`/`error`) |
+| `dorisio_db_query_latency_seconds` | histogram | `model`, `operation` |
+| `dorisio_db_slow_query_total` | counter | `model`, `operation` |
+| `dorisio_db_slow_query_ratio` | gauge | share of slow queries in the rolling window |
+| `dorisio_db_slow_query_rate_alerts_total` | counter | times the ratio crossed `DB_SLOW_QUERY_ALERT_RATIO` |
 
-Every operation — reads and writes, on every model — then records:
+All of them are served by `GET /metrics`.
 
-| Signal | Where it goes |
-|--------|--------------|
-| duration, per `Model.operation` | `dorisio_prisma_query_duration_seconds` histogram, `PrismaPerformanceMonitor.getStats()` |
-| call/error counts | `dorisio_prisma_query_count_total`, `stats.operations[key].errors` |
-| rows returned | `dorisio_prisma_query_rows` histogram |
-| slow queries | `dorisio_prisma_slow_queries_total`, `monitor.getSlowQueries()` |
-| read-cache hits/misses | `dorisio_prisma_cache_hits_total` / `dorisio_prisma_cache_misses_total` |
-| list reads without `take` | `dorisio_prisma_unbounded_reads_total` |
-
-Because the extension is a client-level concern rather than a service concern,
-new code gets instrumentation without having to remember it.
+* **Slow queries**: an operation at or above `DB_SLOW_QUERY_THRESHOLD_MS`
+  (default 200) is logged at `warn` with model, operation, duration and
+  affected row count (rows returned, or `count` for bulk writes).
+* **Slow-query rate**: once the rolling window (`DB_SLOW_QUERY_ALERT_WINDOW_MS`,
+  5 min) holds at least `DB_SLOW_QUERY_ALERT_MIN_SAMPLES` queries and more than
+  `DB_SLOW_QUERY_ALERT_RATIO` (5%) of them are slow, one `warn` is logged and
+  the alert counter increments. It fires again only after the rate has dropped
+  back below the threshold. Prometheus alerts on the same signal
+  (`DorisioSlowQueryRateHigh` in `infra/monitoring/alerts.yml`).
+* **SQL and indexes**: in development, `DB_LOG_QUERIES=true` logs every SQL
+  statement at `debug`. Slow `SELECT`s are re-run as `EXPLAIN (FORMAT JSON)`
+  (not `ANALYZE`, so the statement is not executed again), and the log line
+  lists the `indexes` the planner chose and whether it fell back to a
+  `sequentialScan`. This is always on in development and enabled elsewhere with
+  `DB_SLOW_QUERY_EXPLAIN=true`. Writes are never EXPLAINed.
 
 ### Raw SQL pool (`pg`)
 
-`src/db/connection.ts` keeps a separate `pg` pool. Its `query()` helper goes
-through `QueryCache` + `QueryLogger` (`src/db/query-cache.ts`,
-`src/db/query-logger.ts`) with the same guarantees: statements are fingerprinted
-by `normalizeSql()` (literals → placeholders) so metrics and slow-query grouping
-stay at constant cardinality, and parameters are redacted and truncated before
-they reach a log line.
+`src/db/connection.ts` keeps a separate `pg` pool with its own connection
+gauges (`dorisio_db_pool_*`). It does not go through the Prisma middleware.
 
-## Read cache
+## Read cache, issue #398
 
-Short-lived, deliberately conservative:
+`src/db/query-cache.ts`.
 
 | Setting | Env var | Default |
 |---------|---------|---------|
 | enabled | `DB_QUERY_CACHE_ENABLED` | `true` |
+| store | `DB_QUERY_CACHE_STORE` | `memory` (`redis` shares the cache across instances) |
 | TTL | `DB_QUERY_CACHE_TTL_MS` | `60000` |
 | hard TTL ceiling | `DB_QUERY_CACHE_MAX_TTL_MS` | `300000` |
-| max entries | `DB_QUERY_CACHE_MAX_ENTRIES` | `500` |
+| max entries (memory store) | `DB_QUERY_CACHE_MAX_ENTRIES` | `1000` |
 
-Rules the implementation enforces:
+* **Keys**: `resource:id` (`resourceKey('creator', username)`) or
+  `query:<sha256>` of a query name and its parameters (`queryKey(name, params)`,
+  independent of key order).
+* **Stores**: the memory store is an LRU per process. The Redis store writes
+  `SET key value PX ttl` (SETEX with millisecond precision) and keeps one set
+  per tag. If Redis errors, the cache switches to the memory store for 30 s and
+  logs once; a cache failure never fails a request.
+* **Invalidation**: every Prisma client has `installQueryCacheInvalidation`.
+  `Tip` creates, deletes and updates that change `status`, `Payout` writes and
+  `Creator` writes drop the `model:<Model>` tag, plus `creator:<id>` when the
+  creator is known. It runs in a `finally`, so a failed write cannot leave stale
+  entries either. With the memory store, invalidation only reaches the process
+  that made the write; run `DB_QUERY_CACHE_STORE=redis` when the API and the
+  workers both write.
+* **Behaviour**: a cached `null` is a hit, concurrent misses for one key share
+  one query, the TTL is clamped to the ceiling, and values round-trip `Date`
+  and `BigInt`.
+* **Metrics**: `dorisio_db_query_cache_hits_total{resource}`,
+  `dorisio_db_query_cache_misses_total{resource}` and
+  `dorisio_db_query_cache_invalidations_total{tag}`.
 
-1. **Writes are never cached** — only `findUnique`, `findFirst`, `findMany`,
-   `count`, `aggregate` and `groupBy` are eligible, and the raw-SQL path refuses
-   anything that is not read-only (`isReadOnlyQuery()`).
-2. **A write invalidates the whole model** (`model:Tip` → drop every cached
-   `Tip.*` read) in a `finally`, so a failed write cannot leave stale rows
-   cached either.
-3. **Projections that touch credentials or signing material are never cached**
-   (`password`, `secretKey`, `apiKey`, … at any nesting depth) — the process
-   cache must not become a credential store.
-4. **A cached `null` is a hit, not a miss.** `lookup()`/`peek()` return
-   `{ hit, value }` so "no rows" is not re-queried on every request.
-5. **Single-flight**: concurrent misses for one key share one loader
-   (`getOrLoad`), so a cold cache does not turn into a thundering herd.
-6. **TTL is clamped** to the configured maximum, whatever a caller asks for.
+Cached reads today: the public creator profile (`GET /api/v1/creators/:username`,
+tag `model:Creator`), and the tip and payout aggregates in personal data exports
+(tags `model:Tip`, `model:Payout`, `creator:<id>`). To cache another read, wrap
+it:
+
+```ts
+const stats = await getQueryCache().getOrLoad(
+  queryKey('creator-stats', { creatorId }),
+  () => prisma.tip.aggregate({ where: { creatorId }, _sum: { amount: true } }),
+  { resource: 'creator-stats', tags: [modelTag('Tip'), creatorTag(creatorId)] }
+);
+```
 
 ## Unbounded and N+1 reads
 

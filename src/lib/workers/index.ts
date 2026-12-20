@@ -1,7 +1,9 @@
-import { PrismaClient } from '@prisma/client';
 import { Horizon, Keypair, Networks } from '@stellar/stellar-sdk';
 import { config } from '../../config/env';
 import { logger } from '../../utils/logger';
+import { createMonitoredPrismaClient } from '../../db/prisma-performance';
+import { installQueryCacheInvalidation } from '../../db/query-cache';
+import { protectHorizon } from '../circuit-breaker';
 import { redisConnection } from '../stellar-submission-queue';
 import { createStellarSubmissionWorker } from '../stellar/submit-transaction';
 import {
@@ -21,10 +23,13 @@ async function main() {
     throw new Error('STELLAR_SERVER_SECRET_KEY is required to run the Stellar workers');
   }
 
-  const prisma = new PrismaClient();
-  const horizon = new Horizon.Server(config.STELLAR_HORIZON_URL, {
-    allowHttp: config.STELLAR_NETWORK === 'standalone',
-  });
+  const prisma = createMonitoredPrismaClient(installQueryCacheInvalidation);
+  // Horizon calls fail fast while the circuit is open (#399).
+  const horizon = protectHorizon(
+    new Horizon.Server(config.STELLAR_HORIZON_URL, {
+      allowHttp: config.STELLAR_NETWORK === 'standalone',
+    })
+  );
   const connection = redisConnection();
 
   const submissionWorker = createStellarSubmissionWorker(

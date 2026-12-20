@@ -146,11 +146,20 @@ export const EnvSchemaObject = z.object({
   DB_STATEMENT_TIMEOUT_MS: int(10_000, { min: 0, max: 600_000 }),
   DB_SLOW_QUERY_THRESHOLD_MS: int(200, { min: 1, max: 60_000 }),
   DB_LOG_QUERIES: bool(false),
+  // Slow-query rate alert (#397): warn when more than this share of queries in
+  // the rolling window are slow, once at least MIN_SAMPLES queries ran.
+  DB_SLOW_QUERY_ALERT_RATIO: num(0.05, { min: 0, max: 1 }),
+  DB_SLOW_QUERY_ALERT_WINDOW_MS: int(300_000, { min: 10_000, max: 3_600_000 }),
+  DB_SLOW_QUERY_ALERT_MIN_SAMPLES: int(20, { min: 1, max: 100_000 }),
+  // Run EXPLAIN on slow SELECTs to log the indexes they used (always on in development).
+  DB_SLOW_QUERY_EXPLAIN: bool(false),
   // Read-query result cache (1-5 minutes, per issue #12)
   DB_QUERY_CACHE_TTL_MS: int(60_000, { min: 1_000, max: 300_000 }),
   DB_QUERY_CACHE_MAX_TTL_MS: int(300_000, { min: 1_000, max: 600_000 }),
   DB_QUERY_CACHE_MAX_ENTRIES: int(1_000, { min: 10, max: 100_000 }),
   DB_QUERY_CACHE_ENABLED: bool(true),
+  // Where cached query results live (#398); `redis` falls back to memory on errors.
+  DB_QUERY_CACHE_STORE: z.enum(['memory', 'redis']).default('memory'),
   DB_LEAK_DETECTION_TIMEOUT_MS: int(30_000, { min: 1_000, max: 300_000 }),
   DB_CIRCUIT_BREAKER_FAILURES: int(5, { min: 1, max: 100 }),
   DB_CIRCUIT_BREAKER_RESET_MS: int(10_000, { min: 100, max: 600_000 }),
@@ -231,6 +240,11 @@ export const EnvSchemaObject = z.object({
   STELLAR_HORIZON_TIMEOUT_MS: int(60_000, { min: 1_000, max: 600_000 }),
   STELLAR_SERVER_SECRET_KEY: optionalString,
   STELLAR_CONFIRMATION_POLL_INTERVAL_MS: int(10_000, { min: 1_000, max: 600_000 }),
+
+  // ── Personal data export (#400) ───────────────────────────────────────
+  DATA_EXPORT_DIRECTORY: z.string().default('./private/exports'),
+  DATA_EXPORT_LINK_TTL_MS: int(604_800_000, { min: 60_000, max: 2_592_000_000 }),
+  DATA_EXPORT_MAX_ROWS: int(50_000, { min: 100, max: 1_000_000 }),
   USDC_CONTRACT_ID: optionalString,
   USDC_ISSUER: optionalString,
 

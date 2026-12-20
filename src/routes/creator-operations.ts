@@ -12,6 +12,7 @@ import { requireAdmin, resolveActor } from '../utils/actor';
 import { logger } from '../utils/logger';
 import { getMediaUploadBodyLimitBytes } from '../lib/body-limit';
 import { validateWhitelistedAsset } from '../lib/stellar/validation';
+import { getQueryCache, modelTag, resourceKey, type QueryCache } from '../db/query-cache';
 
 const execFileAsync = promisify(execFile);
 const MAX_MEDIA_PER_TIP = 4;
@@ -111,15 +112,27 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-export function creatorProfileRoutes(prisma: Pick<PrismaClient, 'creator' | 'user'>) {
+export function creatorProfileRoutes(
+  prisma: Pick<PrismaClient, 'creator' | 'user'>,
+  cache: QueryCache = getQueryCache()
+) {
   return async (app: FastifyInstance) => {
     app.get('/api/v1/creators/:username', async (request, reply) => {
       const { username } = request.params as { username: string };
-      const creator = await prisma.creator.findUnique({ where: { username } });
-      if (!creator || !creator.isPublic) {
+      // Public profile reads are hot; the cached projection is dropped by any
+      // Creator write (earnings, balance, profile edits) via model:Creator.
+      const creator = await cache.getOrLoad(
+        resourceKey('creator', username),
+        async () => {
+          const row = await prisma.creator.findUnique({ where: { username } });
+          return row && row.isPublic ? publicCreator(row) : null;
+        },
+        { resource: 'creator', tags: [modelTag('Creator')] }
+      );
+      if (!creator) {
         return reply.status(404).send(formatError('Creator not found', ErrorCodes.NOT_FOUND));
       }
-      return reply.send(formatSuccess(publicCreator(creator)));
+      return reply.send(formatSuccess(creator));
     });
 
     app.patch('/api/v1/creators/:id', async (request, reply) => {

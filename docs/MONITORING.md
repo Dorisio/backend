@@ -44,7 +44,8 @@ read access to the statistics views. Never commit any of these values.
 
 `infra/monitoring/alerts.yml` includes alerts for an unavailable backend or
 database exporter, sustained HTTP 5xx rate, high p99 request latency, waiting
-database-pool clients, host CPU/memory/filesystem pressure, and network
+database-pool clients, a slow-query rate above 5%
+([QUERY_PERFORMANCE.md](QUERY_PERFORMANCE.md)), host CPU/memory/filesystem pressure, and network
 interface errors. Rules use `for`, minimum traffic, grouping, and repeat
 intervals to reduce alert fatigue. Each service alert links to the relevant
 incident/database runbook. Tune thresholds against production baselines
