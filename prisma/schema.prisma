@@ -375,6 +375,9 @@ model Session {
   userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   token        String    @unique
+  // Bumped on every refresh-token rotation; a refresh token carrying an older
+  // version is a replay and revokes the session (docs/SERVICE_AUTHENTICATION.md).
+  refreshVersion Int     @default(0)
   device       String?
   userAgent    String?
   ipAddress    String?

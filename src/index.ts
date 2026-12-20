@@ -13,6 +13,7 @@ import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
 import { tipsRoutes } from './routes/tips';
+import { authRoutes } from './routes/auth';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -72,6 +73,7 @@ const createAuditedPrismaClient = (): PrismaClient => {
   return client;
 };
 
+app.register(authRoutes(createAuditedPrismaClient()));
 app.register(creatorDiscoveryRoutes(createAuditedPrismaClient()));
 app.register(webhookRoutes(createAuditedPrismaClient()));
 app.register(assetsRoutes(createAuditedPrismaClient()));

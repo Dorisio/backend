@@ -24,10 +24,14 @@ export async function alertDangerousOperations(alert: DangerousOperationAlert): 
     'Dangerous migration operation detected'
   );
 
+  const lines = alert.findings.map((finding) => `• [${finding.level}] ${finding.reason}`).join('\n');
+  await sendSlackAlert(`:warning: *Migration safety* — ${alert.migration} (${alert.action})\n${lines}`);
+}
+
+/** Posts to ALERTMANAGER_SLACK_WEBHOOK_URL when configured; never throws. */
+export async function sendSlackAlert(text: string): Promise<void> {
   const webhook = process.env.ALERTMANAGER_SLACK_WEBHOOK_URL;
   if (!webhook) return;
-  const lines = alert.findings.map((finding) => `• [${finding.level}] ${finding.reason}`).join('\n');
-  const text = `:warning: *Migration safety* — ${alert.migration} (${alert.action})\n${lines}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5_000);
   try {
@@ -38,10 +42,10 @@ export async function alertDangerousOperations(alert: DangerousOperationAlert): 
       signal: controller.signal,
     });
     if (!response.ok) {
-      logger.warn({ status: response.status }, 'Dangerous-operation Slack alert failed');
+      logger.warn({ status: response.status }, 'Slack alert failed');
     }
   } catch (error) {
-    logger.warn({ error: String(error) }, 'Dangerous-operation Slack alert could not be delivered');
+    logger.warn({ error: String(error) }, 'Slack alert could not be delivered');
   } finally {
     clearTimeout(timeout);
   }
