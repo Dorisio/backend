@@ -6,11 +6,18 @@ Issue #28.
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated allow-list. Use `*` only in local/dev. |
+| `CORS_ORIGINS` | Dev: `http://localhost:3000,http://localhost:5173`; Prod: empty (fail-closed) | Comma-separated origin allow-list. Wildcard `*` is rejected when `CORS_CREDENTIALS=true`. |
 | `CORS_CREDENTIALS` | `true` | Reflect `Access-Control-Allow-Credentials`. |
-| `CORS_MAX_AGE` | `86400` | Preflight cache (seconds). |
+| `CORS_MAX_AGE` | `600` (max `86400`) | Preflight cache (seconds). |
 
-Implemented in `src/plugins/security.ts` via `@fastify/cors` + `@fastify/helmet`.
+Implemented in `src/lib/cors.ts` via `@fastify/cors` and registered in `src/index.ts`.
+
+## Strict Origin Validation Policy
+
+- Allowed origins are normalized via `new URL()` (`http:` / `https:` only) and stored in a `Set<string>` for exact matching.
+- Wildcard `*` is disallowed when `CORS_CREDENTIALS` is `true` (throws at startup).
+- Unauthorized `Origin` headers (including preflight `OPTIONS` requests) are rejected in `onRequest` with HTTP **`403 Forbidden`** and **no** `Access-Control-Allow-Origin` or `Access-Control-Allow-Credentials` headers.
+- Requests without an `Origin` header (same-origin, health checks, server-to-server) pass through normally.
 
 ## Headers
 

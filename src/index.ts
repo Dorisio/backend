@@ -5,6 +5,7 @@ import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
 import { getPoolHealthStatus } from './db/connection';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
+import { corsPlugin } from './lib/cors';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -34,6 +35,7 @@ const app = Fastify({
 });
 
 registerBodyLimitErrorHandler(app);
+app.register(corsPlugin);
 
 // Health check route
 app.get('/health', async () => {
