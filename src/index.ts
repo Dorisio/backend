@@ -8,6 +8,9 @@ import { assetsRoutes } from './routes/assets';
 import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
+import { auditContextHook, createAuditedClient } from './lib/audit-log';
+import { auditLogRoutes } from './routes/audit-log';
+import { auditActorHook } from './utils/actor';
 import { creatorOperationsRoutes } from './routes/creator-operations';
 import {
   cacheRequestHook,
@@ -46,7 +49,9 @@ app.get('/readiness', async () => {
   };
 });
 
-const prisma = new PrismaClient();
+const prisma = createAuditedClient(new PrismaClient());
+app.addHook('onRequest', auditContextHook);
+app.addHook('preHandler', auditActorHook(prisma));
 
 // Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
 app.addHook('onRequest', profilingOnRequestHook());
@@ -57,13 +62,14 @@ app.addHook('onSend', cacheSendHook);
 app.addHook('onResponse', profilingOnResponseHook());
 
 // Public creator discovery feed
-app.register(creatorDiscoveryRoutes(new PrismaClient()));
-app.register(webhookRoutes(new PrismaClient()));
-app.register(assetsRoutes(new PrismaClient()));
-app.register(refundRoutes(new PrismaClient()));
-app.register(emailChangeRoutes(new PrismaClient()));
-app.register(teamRoutes(new PrismaClient()));
-app.register(creatorOperationsRoutes(new PrismaClient()));
+app.register(creatorDiscoveryRoutes(prisma));
+app.register(webhookRoutes(prisma));
+app.register(assetsRoutes(prisma));
+app.register(refundRoutes(prisma));
+app.register(emailChangeRoutes(prisma));
+app.register(teamRoutes(prisma));
+app.register(creatorOperationsRoutes(prisma));
+app.register(auditLogRoutes(prisma));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 

@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { formatError } from '../types/response';
 import { ErrorCodes } from './errors';
 import { UserRole, isAdmin } from './roles';
+import { setAuditActor } from '../lib/audit-log';
 
 /**
  * The authenticated caller of a request.
@@ -30,22 +31,36 @@ function requestedUserId(request: FastifyRequest): string | undefined {
   return undefined;
 }
 
+/** Attribute existing routes consistently without treating body IDs as authenticated actors. */
+export function auditActorHook(prisma: ActorPrisma) {
+  return async (request: FastifyRequest) => {
+    const id = requestedUserId(request);
+    if (!id) return;
+    const user = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+    if (user) setAuditActor(user.id);
+  };
+}
+
 /** Resolves the caller, or sends 401 and returns `null`. */
 export async function resolveActor(
   prisma: ActorPrisma,
   request: FastifyRequest,
-  reply: FastifyReply,
+  reply: FastifyReply
 ): Promise<Actor | null> {
   const userId = requestedUserId(request);
   if (!userId) {
     reply.status(401).send(formatError('Authentication is required', ErrorCodes.UNAUTHORIZED));
     return null;
   }
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true },
+  });
   if (!user) {
     reply.status(401).send(formatError('Authentication is required', ErrorCodes.UNAUTHORIZED));
     return null;
   }
+  setAuditActor(user.id);
   return { id: user.id, role: user.role };
 }
 
@@ -53,7 +68,7 @@ export async function resolveActor(
 export async function requireAdmin(
   prisma: ActorPrisma,
   request: FastifyRequest,
-  reply: FastifyReply,
+  reply: FastifyReply
 ): Promise<Actor | null> {
   const actor = await resolveActor(prisma, request, reply);
   if (!actor) return null;

@@ -11,11 +11,7 @@ import {
   startCpuProfile,
   stopCpuProfile,
 } from '../lib/profiling';
-import {
-  profilingOnRequestHook,
-  profilingOnResponseHook,
-  profilingRoutes,
-} from './profiling';
+import { profilingOnRequestHook, profilingOnResponseHook, profilingRoutes } from './profiling';
 
 describe('Performance profiling tools (#262)', () => {
   const tempDirs: string[] = [];
@@ -99,6 +95,7 @@ describe('Performance profiling tools (#262)', () => {
     process.env.PROFILING_DATA_DIR = dir;
 
     const prisma = {
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
       user: {
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           if (where.id === 'admin_1') return { id: 'admin_1', role: 'admin' };
@@ -130,7 +127,9 @@ describe('Performance profiling tools (#262)', () => {
       headers: { 'x-user-id': 'admin_1' },
     });
     expect(summaryRes.statusCode).toBe(200);
-    expect(summaryRes.json().data.endpoints.some((e: any) => e.endpoint === 'GET /ping')).toBe(true);
+    expect(summaryRes.json().data.endpoints.some((e: any) => e.endpoint === 'GET /ping')).toBe(
+      true
+    );
 
     const snapRes = await app.inject({
       method: 'POST',
@@ -140,6 +139,16 @@ describe('Performance profiling tools (#262)', () => {
     });
     expect(snapRes.statusCode).toBe(201);
     expect(snapRes.json().data.baselinePath).toBeTruthy();
+    expect(prisma.auditLog.create).toHaveBeenCalledOnce();
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 'admin_1',
+        action: 'profiling.snapshot',
+        resource: 'profiling',
+        changes: { isBaseline: true },
+        ipAddress: '127.0.0.1',
+      }),
+    });
 
     const trendsRes = await app.inject({
       method: 'GET',
@@ -148,6 +157,22 @@ describe('Performance profiling tools (#262)', () => {
     });
     expect(trendsRes.statusCode).toBe(200);
     expect(trendsRes.json().data.baseline.label).toBe('initial-baseline');
+    const cpuRequest = { method: 'POST' as const, headers: { 'x-user-id': 'admin_1' } };
+    expect(
+      (await app.inject({ ...cpuRequest, url: '/api/v1/admin/profiling/cpu/start' })).statusCode
+    ).toBe(200);
+    expect(
+      (await app.inject({ ...cpuRequest, url: '/api/v1/admin/profiling/cpu/start' })).statusCode
+    ).toBe(409);
+    expect(
+      (await app.inject({ ...cpuRequest, url: '/api/v1/admin/profiling/cpu/stop' })).statusCode
+    ).toBe(200);
+    expect(prisma.auditLog.create.mock.calls.map(([args]) => args.data.action)).toEqual([
+      'profiling.snapshot',
+      'profiling.cpu.start',
+      'profiling.cpu.stop',
+    ]);
+    await app.close();
   });
 
   it('captures a V8 CPU profile via node:inspector/promises', async () => {

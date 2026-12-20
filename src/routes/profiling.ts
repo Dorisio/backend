@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { requireAdmin } from '../utils/actor';
+import { auditLog } from '../lib/audit-log';
 import {
   compareWithBaseline,
   defaultProfiler,
@@ -33,7 +34,7 @@ export function profilingOnResponseHook(profiler: EndpointProfiler = defaultProf
   };
 }
 
-type ProfilingPrisma = Pick<PrismaClient, 'user'>;
+type ProfilingPrisma = Pick<PrismaClient, 'user' | 'auditLog'>;
 
 export function profilingRoutes(
   prisma: ProfilingPrisma,
@@ -60,15 +61,23 @@ export function profilingRoutes(
       if (!actor) return reply;
 
       const body = (request.body ?? {}) as Record<string, unknown>;
-      const label = typeof body.label === 'string' && body.label.trim() ? body.label.trim() : undefined;
+      const label =
+        typeof body.label === 'string' && body.label.trim() ? body.label.trim() : undefined;
       const isBaseline = body.isBaseline === true;
 
       const summary = profiler.getSummary();
       const saved = await saveProfilingSnapshot(summary, { label, isBaseline });
+      await auditLog(
+        prisma,
+        actor.id,
+        'profiling.snapshot',
+        'profiling',
+        null,
+        { isBaseline },
+        request.ip
+      );
       const trends = await loadProfilingTrends();
-      const deltas = trends.baseline
-        ? compareWithBaseline(trends.baseline.summary, summary)
-        : [];
+      const deltas = trends.baseline ? compareWithBaseline(trends.baseline.summary, summary) : [];
 
       return reply.status(201).send(
         formatSuccess({
@@ -92,28 +101,28 @@ export function profilingRoutes(
       const actor = await requireAdmin(prisma, request, reply);
       if (!actor) return reply;
 
+      let result: Awaited<ReturnType<typeof startCpuProfile>>;
       try {
-        const result = await startCpuProfile();
-        return reply.status(200).send(formatSuccess(result));
+        result = await startCpuProfile();
       } catch (err) {
-        return reply
-          .status(409)
-          .send(formatError((err as Error).message, ErrorCodes.CONFLICT));
+        return reply.status(409).send(formatError((err as Error).message, ErrorCodes.CONFLICT));
       }
+      await auditLog(prisma, actor.id, 'profiling.cpu.start', 'profiling', null, {}, request.ip);
+      return reply.status(200).send(formatSuccess(result));
     });
 
     app.post('/api/v1/admin/profiling/cpu/stop', async (request, reply) => {
       const actor = await requireAdmin(prisma, request, reply);
       if (!actor) return reply;
 
+      let result: Awaited<ReturnType<typeof stopCpuProfile>>;
       try {
-        const result = await stopCpuProfile();
-        return reply.status(200).send(formatSuccess(result));
+        result = await stopCpuProfile();
       } catch (err) {
-        return reply
-          .status(409)
-          .send(formatError((err as Error).message, ErrorCodes.CONFLICT));
+        return reply.status(409).send(formatError((err as Error).message, ErrorCodes.CONFLICT));
       }
+      await auditLog(prisma, actor.id, 'profiling.cpu.stop', 'profiling', null, {}, request.ip);
+      return reply.status(200).send(formatSuccess(result));
     });
   };
 }

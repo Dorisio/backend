@@ -2,14 +2,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
+import { setAuditActor } from '../lib/audit-log';
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function emailChangeRoutes(
-  prisma: Pick<PrismaClient, 'pendingEmailChange' | 'user' | 'auditLog'>,
-) {
+export function emailChangeRoutes(prisma: Pick<PrismaClient, 'pendingEmailChange' | 'user'>) {
   return async (app: FastifyInstance) => {
     app.post('/api/users/email/change', async (request, reply) => {
       const body = request.body as { userId?: string; email?: string };
@@ -40,10 +39,15 @@ export function emailChangeRoutes(
         where: { tokenHash: hashToken(body.token) },
       });
       if (!pending || pending.used || pending.expiresAt <= new Date()) {
-        logger.warn({ attemptedToken: true }, 'Attempted access with invalid or expired email change token');
+        logger.warn(
+          { attemptedToken: true },
+          'Attempted access with invalid or expired email change token'
+        );
         return reply.status(400).send({ error: 'Invalid or expired verification token' });
       }
 
+      // A valid, unused verification token establishes the actor for this action.
+      setAuditActor(pending.userId);
       try {
         const updated = await prisma.user.update({
           where: { id: pending.userId },
@@ -52,15 +56,6 @@ export function emailChangeRoutes(
         await prisma.pendingEmailChange.update({
           where: { id: pending.id },
           data: { used: true },
-        });
-        await prisma.auditLog.create({
-          data: {
-            userId: pending.userId,
-            action: 'email.changed',
-            resource: 'user',
-            resourceId: pending.userId,
-            changes: { email: pending.email },
-          },
         });
         return { email: updated.email, verified: true };
       } catch (error) {
