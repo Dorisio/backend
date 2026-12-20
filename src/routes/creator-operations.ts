@@ -11,6 +11,7 @@ import { ErrorCodes } from '../utils/errors';
 import { requireAdmin, resolveActor } from '../utils/actor';
 import { logger } from '../utils/logger';
 import { getMediaUploadBodyLimitBytes } from '../lib/body-limit';
+import { validateWhitelistedAsset } from '../lib/stellar/validation';
 
 const execFileAsync = promisify(execFile);
 const MAX_MEDIA_PER_TIP = 4;
