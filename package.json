@@ -30,7 +30,11 @@
     "quality:report": "tsx scripts/quality-report.ts",
     "quality:check": "pnpm test -- --coverage && QUALITY_ENFORCE=true pnpm quality:report",
     "verify-backup": "tsx scripts/verify-backup.ts",
-    "db:check-integrity": "tsx scripts/check-referential-integrity.ts"
+    "db:check-integrity": "tsx scripts/check-referential-integrity.ts",
+    "profile:endpoints": "tsx src/lib/profile-endpoints.ts",
+    "profile:baseline": "tsx src/lib/profile-endpoints.ts --baseline",
+    "profile:cpu": "node --cpu-prof --cpu-prof-dir=profiling-data dist/index.js",
+    "profile:heap": "node --heap-prof --heap-prof-dir=profiling-data dist/index.js"
   },
   "dependencies": {
     "libphonenumber-js": "^1.11.0",

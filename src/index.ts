@@ -1,23 +1,45 @@
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { config } from './config/env';
+import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
+import { getPoolHealthStatus } from './db/connection';
+import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
 import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
-import { referralCodeRoutes } from './routes/referral-codes';
+import { teamRoutes } from './routes/teams';
+import { creatorOperationsRoutes } from './routes/creator-operations';
+import {
+  cacheRequestHook,
+  cacheSendHook,
+  idempotencyHook,
+  platformRoutes,
+  walletFlagGuard,
+} from './routes/platform';
+import {
+  profilingOnRequestHook,
+  profilingOnResponseHook,
+  profilingRoutes,
+} from './routes/profiling';
 
 const app = Fastify({
   logger: true,
+  bodyLimit: getRequestBodyLimitBytes(),
 });
+
+registerBodyLimitErrorHandler(app);
 
 // Health check route
 app.get('/health', async () => {
+  const dbHealth = getPoolHealthStatus();
   return {
-    status: 'ok',
+    status: dbHealth.status,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
+    db: dbHealth,
   };
 });
 
@@ -29,13 +51,26 @@ app.get('/readiness', async () => {
   };
 });
 
+const prisma = new PrismaClient();
+
+// Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
+app.addHook('onRequest', profilingOnRequestHook());
+app.addHook('preHandler', cacheRequestHook);
+app.addHook('preHandler', idempotencyHook(prisma));
+app.addHook('preHandler', walletFlagGuard(prisma));
+app.addHook('onSend', cacheSendHook);
+app.addHook('onResponse', profilingOnResponseHook());
+
 // Public creator discovery feed
 app.register(creatorDiscoveryRoutes(new PrismaClient()));
 app.register(webhookRoutes(new PrismaClient()));
 app.register(assetsRoutes(new PrismaClient()));
 app.register(refundRoutes(new PrismaClient()));
 app.register(emailChangeRoutes(new PrismaClient()));
-app.register(referralCodeRoutes(new PrismaClient()));
+app.register(teamRoutes(new PrismaClient()));
+app.register(creatorOperationsRoutes(new PrismaClient()));
+app.register(platformRoutes(prisma));
+app.register(profilingRoutes(prisma));
 
 // Start server
 const start = async () => {
