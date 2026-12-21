@@ -33,13 +33,16 @@ import {
 import { installSensitiveQueryAudit } from './lib/sensitive-query-audit';
 import { initializeCronJobs } from './lib/cron-jobs';
 import { installDatabaseCircuitBreaker } from './lib/database-circuit-breaker';
+import { installRequestId, requestIdGenReqId } from './plugins/request-id';
 
 const app = Fastify({
   logger: true,
   bodyLimit: getRequestBodyLimitBytes(),
+  genReqId: requestIdGenReqId,
 });
 
 registerBodyLimitErrorHandler(app);
+installRequestId(app);
 app.register(corsPlugin);
 
 // Health check route

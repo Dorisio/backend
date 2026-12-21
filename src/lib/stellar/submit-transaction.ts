@@ -199,7 +199,7 @@ export async function processStellarSubmission(
     await markSubmitted(deps.prisma, tip.id, hash);
 
     logger.info(
-      { tipId: tip.id, transactionHash: hash, netAmount, feeAmount },
+      { tipId: tip.id, requestId: data.requestId, transactionHash: hash, netAmount, feeAmount },
       'Tip submitted to Stellar'
     );
     return { transactionHash: hash, netAmount, feeAmount };
@@ -207,7 +207,13 @@ export async function processStellarSubmission(
     const permanent = error instanceof UnrecoverableError || isPermanentSubmissionError(error);
     const lastAttempt = attempt.attemptsMade + 1 >= attempt.maxAttempts;
     logger.error(
-      { tipId: tip.id, attempt: attempt.attemptsMade + 1, permanent, ...horizonErrorInfo(error) },
+      {
+        tipId: tip.id,
+        requestId: data.requestId,
+        attempt: attempt.attemptsMade + 1,
+        permanent,
+        ...horizonErrorInfo(error),
+      },
       'Stellar submission failed'
     );
     if (permanent || lastAttempt) {
