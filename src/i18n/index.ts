@@ -73,6 +73,10 @@ const en = {
   'developers.key_not_found': 'API key not found',
   'developers.usage_invalid_range': 'from and to must be valid YYYY-MM-DD dates with from on or before to',
   'developers.usage_range_too_long': 'The requested usage range cannot exceed {max} days',
+  'tax.report_invalid_range': 'from and to must be valid YYYY-MM-DD dates with from on or before to',
+  'tax.no_taxable_transactions': 'No taxable transactions found for this period',
+  'tax.notification_title': 'Tax obligations for {from} to {to}',
+  'tax.notification_body': 'Tax reports were generated for {count} jurisdiction(s). Total tax liability: {total} {currency}. Review them in your dashboard.',
 
   // Zod issue messages surfaced through validation `details`.
   'validation.old_password_required': 'oldPassword is required',
@@ -86,6 +90,8 @@ const en = {
   'validation.invalid_expires_at': 'expiresAt must be a valid ISO-8601 date',
   'validation.invalid_from_date': 'from must be a YYYY-MM-DD date',
   'validation.invalid_to_date': 'to must be a YYYY-MM-DD date',
+  'validation.tax_country_invalid': 'taxCountry must be a 2-letter country code',
+  'validation.tax_region_invalid': 'taxRegion must be 1-8 characters',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -147,6 +153,12 @@ const es: Catalog = {
   'validation.invalid_expires_at': 'expiresAt debe ser una fecha ISO-8601 válida',
   'validation.invalid_from_date': 'from debe ser una fecha YYYY-MM-DD',
   'validation.invalid_to_date': 'to debe ser una fecha YYYY-MM-DD',
+  'validation.tax_country_invalid': 'taxCountry debe ser un código de país de 2 letras',
+  'validation.tax_region_invalid': 'taxRegion debe tener entre 1 y 8 caracteres',
+  'tax.report_invalid_range': 'from y to deben ser fechas válidas YYYY-MM-DD y from debe ser anterior o igual a to',
+  'tax.no_taxable_transactions': 'No se encontraron transacciones gravables para este periodo',
+  'tax.notification_title': 'Obligaciones fiscales del {from} al {to}',
+  'tax.notification_body': 'Se generaron informes fiscales para {count} jurisdicción(es). Impuesto total: {total} {currency}. Revísalos en tu panel.',
 };
 
 const fr: Catalog = {
@@ -204,6 +216,12 @@ const fr: Catalog = {
   'validation.invalid_expires_at': 'expiresAt doit être une date ISO-8601 valide',
   'validation.invalid_from_date': 'from doit être une date YYYY-MM-DD',
   'validation.invalid_to_date': 'to doit être une date YYYY-MM-DD',
+  'validation.tax_country_invalid': 'taxCountry doit être un code pays à 2 lettres',
+  'validation.tax_region_invalid': 'taxRegion doit comporter entre 1 et 8 caractères',
+  'tax.report_invalid_range': 'from et to doivent être des dates YYYY-MM-DD valides, from devant précéder to',
+  'tax.no_taxable_transactions': 'Aucune transaction imposable trouvée pour cette période',
+  'tax.notification_title': 'Obligations fiscales du {from} au {to}',
+  'tax.notification_body': 'Des rapports fiscaux ont été générés pour {count} juridiction(s). Taxe totale : {total} {currency}. Consultez-les dans votre tableau de bord.',
 };
 
 const pt: Catalog = {
@@ -261,6 +279,12 @@ const pt: Catalog = {
   'validation.invalid_expires_at': 'expiresAt deve ser uma data ISO-8601 válida',
   'validation.invalid_from_date': 'from deve ser uma data YYYY-MM-DD',
   'validation.invalid_to_date': 'to deve ser uma data YYYY-MM-DD',
+  'validation.tax_country_invalid': 'taxCountry deve ser um código de país de 2 letras',
+  'validation.tax_region_invalid': 'taxRegion deve ter entre 1 e 8 caracteres',
+  'tax.report_invalid_range': 'from e to devem ser datas YYYY-MM-DD válidas, com from anterior ou igual a to',
+  'tax.no_taxable_transactions': 'Nenhuma transação tributável encontrada para este período',
+  'tax.notification_title': 'Obrigações fiscais de {from} a {to}',
+  'tax.notification_body': 'Relatórios fiscais foram gerados para {count} jurisdição(ões). Imposto total: {total} {currency}. Revise-os no seu painel.',
 };
 
 const de: Catalog = {
@@ -318,6 +342,12 @@ const de: Catalog = {
   'validation.invalid_expires_at': 'expiresAt muss ein gültiges ISO-8601-Datum sein',
   'validation.invalid_from_date': 'from muss ein Datum im Format JJJJ-MM-TT sein',
   'validation.invalid_to_date': 'to muss ein Datum im Format JJJJ-MM-TT sein',
+  'validation.tax_country_invalid': 'taxCountry muss ein zweibuchstabiger Ländercode sein',
+  'validation.tax_region_invalid': 'taxRegion muss 1 bis 8 Zeichen lang sein',
+  'tax.report_invalid_range': 'from und to müssen gültige Daten im Format JJJJ-MM-TT sein, wobei from vor oder gleich to liegen muss',
+  'tax.no_taxable_transactions': 'Für diesen Zeitraum wurden keine steuerpflichtigen Transaktionen gefunden',
+  'tax.notification_title': 'Steuerpflichten für {from} bis {to}',
+  'tax.notification_body': 'Für {count} Zuständigkeit(en) wurden Steuerberichte erstellt. Gesamtsteuerlast: {total} {currency}. Prüfen Sie sie in Ihrem Dashboard.',
 };
 
 const ja: Catalog = {
@@ -375,6 +405,12 @@ const ja: Catalog = {
   'validation.invalid_expires_at': 'expiresAt は有効な ISO-8601 形式の日付である必要があります',
   'validation.invalid_from_date': 'from は YYYY-MM-DD 形式の日付である必要があります',
   'validation.invalid_to_date': 'to は YYYY-MM-DD 形式の日付である必要があります',
+  'validation.tax_country_invalid': 'taxCountry は2文字の国コードである必要があります',
+  'validation.tax_region_invalid': 'taxRegion は1〜8文字である必要があります',
+  'tax.report_invalid_range': 'from と to は有効な YYYY-MM-DD 形式の日付で、from は to 以前である必要があります',
+  'tax.no_taxable_transactions': 'この期間には課税対象の取引が見つかりませんでした',
+  'tax.notification_title': '{from} から {to} までの税務義務',
+  'tax.notification_body': '{count} の管轄区域について税務レポートが生成されました。合計税額: {total} {currency}。ダッシュボードでご確認ください。',
 };
 
 const CATALOGS: Record<Locale, Catalog> = { en, es, fr, pt, de, ja };
@@ -419,6 +455,8 @@ const VALIDATION_MESSAGE_KEYS: Record<string, MessageKey> = {
   'expiresAt must be a valid ISO-8601 date': 'validation.invalid_expires_at',
   'from must be a YYYY-MM-DD date': 'validation.invalid_from_date',
   'to must be a YYYY-MM-DD date': 'validation.invalid_to_date',
+  'taxCountry must be a 2-letter country code': 'validation.tax_country_invalid',
+  'taxRegion must be 1-8 characters': 'validation.tax_region_invalid',
 };
 
 export function translateValidationMessage(locale: Locale, message: string): string {

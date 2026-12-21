@@ -6,6 +6,8 @@ import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { requestLocale, translate, translateValidationMessage, type Locale, type MessageKey } from '../i18n';
+import { resolveTaxCalculator, type TaxCalculator } from '../lib/tax';
+import { applyTipTax } from '../lib/tax-service';
 import {
   enqueueStellarSubmission,
   type StellarSubmissionJobData,
@@ -21,6 +23,9 @@ export interface TipsRouteDeps {
   enqueue?: (data: StellarSubmissionJobData) => Promise<void>;
   /** Most tips accepted by one batch request. */
   maxBatchSize?: number;
+  /** Tax calculator used for per-transaction liability; defaults to Stripe Tax
+   * when configured, otherwise the local rate table. */
+  taxCalculator?: TaxCalculator;
 }
 
 /** Largest single tip accepted, in units of the asset. */
@@ -34,6 +39,20 @@ export const CreateTipSchema = z.object({
   assetCode: z.string().trim().min(1).max(12).default('USDC'),
   message: z.string().trim().max(500).optional(),
   idempotencyKey: z.string().trim().min(1).max(128).optional(),
+  // Buyer tax residence for per-transaction liability calculation.
+  taxCountry: z
+    .string()
+    .trim()
+    .length(2, 'taxCountry must be a 2-letter country code')
+    .transform((value) => value.toUpperCase())
+    .optional(),
+  taxRegion: z
+    .string()
+    .trim()
+    .min(1, 'taxRegion must be 1-8 characters')
+    .max(8, 'taxRegion must be 1-8 characters')
+    .transform((value) => value.toUpperCase())
+    .optional(),
 });
 
 export type CreateTipInput = z.infer<typeof CreateTipSchema>;
@@ -109,6 +128,7 @@ async function checkRecipient(
 export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
   const enqueue = deps.enqueue ?? enqueueStellarSubmission;
   const maxBatchSize = deps.maxBatchSize ?? MAX_TIP_BATCH_SIZE;
+  const taxCalculator = deps.taxCalculator ?? resolveTaxCalculator();
   const BatchSchema = z.object({ tips: z.array(z.unknown()).min(1).max(maxBatchSize) });
 
   return async (app: FastifyInstance) => {
@@ -160,6 +180,23 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
           if (existing) return reply.status(200).send(formatSuccess(existing));
         }
         throw error;
+      }
+
+      // Per-transaction tax liability; failures leave the tip zero-taxed.
+      const taxResult = await applyTipTax(prisma, taxCalculator, tip.id, {
+        amount,
+        currency: asset.code,
+        country: parsed.data.taxCountry,
+        region: parsed.data.taxRegion,
+      });
+      if (taxResult) {
+        tip = {
+          ...tip,
+          taxAmount: taxResult.taxAmount,
+          taxRateBps: taxResult.rateBps,
+          taxJurisdiction: taxResult.jurisdiction,
+          ...(taxResult.calculationRef ? { taxCalculationRef: taxResult.calculationRef } : {}),
+        };
       }
 
       try {
@@ -296,6 +333,27 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
             )
           );
       }
+
+      // Per-transaction tax liability for every created tip.
+      await Promise.all(
+        tips.map(async (tip, index) => {
+          const { input, asset } = accepted[index]!;
+          const taxResult = await applyTipTax(prisma, taxCalculator, tip.id, {
+            amount: input.amount,
+            currency: asset.code,
+            country: input.taxCountry,
+            region: input.taxRegion,
+          });
+          if (taxResult) {
+            Object.assign(tip, {
+              taxAmount: taxResult.taxAmount,
+              taxRateBps: taxResult.rateBps,
+              taxJurisdiction: taxResult.jurisdiction,
+              ...(taxResult.calculationRef ? { taxCalculationRef: taxResult.calculationRef } : {}),
+            });
+          }
+        })
+      );
 
       const queueFailures: { index: number; tipId: string }[] = [];
       await Promise.all(

@@ -13,6 +13,7 @@ import { cleanupVerificationDocuments } from './verification-document-cleanup';
 import { expireVerificationRequests } from './verification-request-expiry';
 import { cleanupAuditLog } from './retention-cleanup';
 import { refreshAnalyticsViews } from './analytics-views';
+import { deliverTaxObligationNotifications } from './tax-service';
 
 export interface CronJob {
   name: string;
@@ -189,6 +190,15 @@ export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobS
     schedule: '*/15 * * * *',
     handler: async () => {
       await refreshAnalyticsViews(prisma);
+    },
+  });
+
+  // Daily at 4 AM: deliver tax obligation notifications for unnotified reports
+  scheduler.schedule({
+    name: 'tax-obligation-notifications',
+    schedule: '0 4 * * *',
+    handler: async () => {
+      await deliverTaxObligationNotifications(prisma);
     },
   });
 

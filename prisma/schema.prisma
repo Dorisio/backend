@@ -47,6 +47,7 @@ model User {
   appeals             ReportAppeal[]        @relation("ReportAppeals")
   securityEvents      SecurityEvent[]
   apiKeys             ApiKey[]
+  notifications       Notification[]
 }
 
 model PendingEmailChange {
@@ -101,6 +102,65 @@ model ApiKeyUsageEvent {
   createdAt  DateTime @default(now())
 
   @@index([apiKeyId, createdAt])
+}
+
+/// Creator-facing in-app notification (delivery channel of the notification
+/// center migration `20260927160000_notification_center`).
+model Notification {
+  id            String             @id @default(cuid())
+  userId        String
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          String
+  channel       NotificationChannel @default(in_app)
+  status        NotificationStatus @default(queued)
+  title         String
+  body          String
+  data          Json               @default("{}")
+  readAt        DateTime?
+  sentAt        DateTime?
+  failedAt      DateTime?
+  failureReason String?
+  expiresAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, channel, readAt])
+  @@index([expiresAt])
+}
+
+enum NotificationChannel {
+  in_app
+  email
+  push
+}
+
+enum NotificationStatus {
+  queued
+  sent
+  skipped
+  failed
+}
+
+/// Per-jurisdiction tax liability summary for one creator and period, derived
+/// from the per-tip tax columns. `notifiedAt` marks obligation notices sent.
+model TaxReport {
+  id               String    @id @default(cuid())
+  creatorId        String
+  creator          Creator   @relation("CreatorTaxReports", fields: [creatorId], references: [id], onDelete: Cascade)
+  jurisdiction     String
+  periodStart      DateTime
+  periodEnd        DateTime
+  currency         String    @default("USD")
+  grossAmount      Float     @default(0)
+  taxAmount        Float     @default(0)
+  transactionCount Int       @default(0)
+  notifiedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([creatorId, jurisdiction, periodStart, periodEnd])
+  @@index([creatorId, periodStart])
 }
 
 model TwoFactorAuth {
@@ -221,6 +281,7 @@ model Creator {
   pendingBalance       Float                        @default(0)
   customFeeOverride    Float?
   tips                 Tip[]                        @relation("CreatorTips")
+  taxReports           TaxReport[]                  @relation("CreatorTaxReports")
   webhooks             Webhook[]
   freezes              AccountFreeze[]
   payments             Payment[]
@@ -352,6 +413,14 @@ model Tip {
   assetDecimals Int           @default(7)
   message       String?
 
+  // Tax compliance: liability computed per transaction by the configured tax
+  // calculator (Stripe Tax when an API key is present, local rate table
+  // otherwise). Jurisdiction is stored as `CC` or `CC-RR`.
+  taxAmount           Float    @default(0)
+  taxRateBps          Int      @default(0)
+  taxJurisdiction     String   @default("unknown")
+  taxCalculationRef   String?
+
   status          TipStatus @default(pending)
   transactionHash String? @unique
   // Optimistic locking guard: every status write must match the version it
@@ -394,6 +463,8 @@ model Tip {
   @@index([status, amount], map: "idx_tip_status_amount")
   @@index([fromUserId, amount], map: "idx_tip_fromUser_amount")
   @@index([assetId, createdAt], map: "idx_tip_asset_createdAt")
+  // Tax reports aggregate tips per jurisdiction over a period.
+  @@index([creatorId, taxJurisdiction, createdAt])
 }
 
 model StellarAsset {
