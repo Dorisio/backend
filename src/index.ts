@@ -34,15 +34,20 @@ import { installSensitiveQueryAudit } from './lib/sensitive-query-audit';
 import { initializeCronJobs } from './lib/cron-jobs';
 import { installDatabaseCircuitBreaker } from './lib/database-circuit-breaker';
 import { installRequestId, requestIdGenReqId } from './plugins/request-id';
+import { installRequestLogging } from './plugins/request-logging';
 
 const app = Fastify({
   logger: true,
+  // Access logs come from installRequestLogging below: one structured entry
+  // per request, health checks excluded, sensitive body fields redacted.
+  disableRequestLogging: true,
   bodyLimit: getRequestBodyLimitBytes(),
   genReqId: requestIdGenReqId,
 });
 
 registerBodyLimitErrorHandler(app);
 installRequestId(app);
+installRequestLogging(app);
 app.register(corsPlugin);
 
 // Health check route
