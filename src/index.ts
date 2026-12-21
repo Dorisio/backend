@@ -7,6 +7,7 @@ import { getPoolHealthStatus } from './db/connection';
 import { getRequestBodyLimitBytes } from './lib/body-limit';
 import { registerErrorHandler } from './lib/error-handler';
 import { corsPlugin } from './lib/cors';
+import { securityHeadersPlugin } from './lib/security-headers';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
 import { assetsRoutes } from './routes/assets';
@@ -41,6 +42,7 @@ const app = Fastify({
 });
 
 registerErrorHandler(app);
+app.register(securityHeadersPlugin);
 app.register(corsPlugin);
 
 // Health check route
