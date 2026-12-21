@@ -126,6 +126,8 @@ function headerValue(request: FastifyRequest, name: string): string | undefined 
 export function idempotencyHook(prisma: Pick<PrismaClient, 'tip'>) {
   return async function hook(request: FastifyRequest, reply: FastifyReply) {
     if (request.method !== 'POST' || !request.url.startsWith(TIP_PATH)) return;
+    // Batches carry one optional key per tip and are deduplicated by the route.
+    if (request.url.startsWith(`${TIP_PATH}/batch`)) return;
     const body = (request.body ?? {}) as Record<string, unknown>;
     const key =
       headerValue(request, 'x-idempotency-key') ??

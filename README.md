@@ -181,6 +181,7 @@ See [docs/RATE_LIMITING.md](docs/RATE_LIMITING.md).
 ### Payments
 
 - `POST /api/v1/tips` - Create tip (async → Stellar submission → confirmation polling)
+- `POST /api/v1/tips/batch` - Create 1-100 tips atomically (`{ "tips": [...] }`); errors are reported by index
 - `GET /api/v1/tips/:id` - Get tip status
 - `POST /api/v1/payments/confirm` - Confirm payment via hash
 
