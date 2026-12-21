@@ -17,6 +17,7 @@ import { alertDangerousOperations } from './migration-alerts';
  * Safe migration runner (docs/MIGRATIONS.md).
  *
  *   tsx src/db/run-migrations.ts --dry-run   Preview pending SQL + safety gates
+ *   tsx src/db/run-migrations.ts --status    List applied and pending migrations
  *   tsx src/db/run-migrations.ts --up        Apply pending migrations (gated)
  *   tsx src/db/run-migrations.ts --down      Roll back the last applied migration
  *
@@ -34,7 +35,7 @@ import { alertDangerousOperations } from './migration-alerts';
  */
 
 interface CliOptions {
-  mode: 'up' | 'down' | 'dry-run';
+  mode: 'up' | 'down' | 'dry-run' | 'status';
   steps: number;
   approveDangerous: boolean;
   force: boolean;
@@ -53,6 +54,9 @@ function parseArgs(argv: string[]): CliOptions | null {
       sawMode = true;
     } else if (arg === '--dry-run') {
       options.mode = 'dry-run';
+      sawMode = true;
+    } else if (arg === '--status') {
+      options.mode = 'status';
       sawMode = true;
     } else if (arg === '--approve-dangerous') {
       options.approveDangerous = true;
@@ -201,6 +205,16 @@ async function run(options: CliOptions): Promise<number> {
     return 0;
   }
 
+  if (options.mode === 'status') {
+    const appliedList = migrations.filter((migration) => applied.has(migration.name));
+    const pendingList = migrations.filter((migration) => !applied.has(migration.name));
+    process.stdout.write(`Applied: ${appliedList.length}\nPending: ${pendingList.length}\n`);
+    for (const migration of appliedList) process.stdout.write(`  [applied] ${migration.name}\n`);
+    for (const migration of pendingList) process.stdout.write(`  [pending] ${migration.name}\n`);
+    await store?.close();
+    return 0;
+  }
+
   const pending = planPending(migrations, applied);
   const analyses = pending.map((migration) => analyzeMigration(migration));
   const backup = await ensureBackup(connectionString, backupDirs, options.force);
@@ -264,7 +278,7 @@ const invokedDirectly = process.argv[1] && process.argv[1].includes('run-migrati
 if (invokedDirectly) {
   const options = parseArgs(process.argv);
   if (!options) {
-    process.stderr.write('Usage: run-migrations.ts (--up | --down | --dry-run) [--steps=N] [--approve-dangerous] [--force] [--json]\n');
+    process.stderr.write('Usage: run-migrations.ts (--up | --down | --dry-run | --status) [--steps=N] [--approve-dangerous] [--force] [--json]\n');
     process.exit(2);
   }
   run(options)

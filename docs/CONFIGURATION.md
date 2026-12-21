@@ -208,6 +208,7 @@ See `src/lib/circuit-breaker/` (issue #22).
 | `STELLAR_HORIZON_URL`        | string | `https://horizon-testnet.stellar.org` | URL                              | no      | ✖          | Horizon API base                                                                         |
 | `STELLAR_HORIZON_TIMEOUT_MS` | int    | `60000`                               | 1000–600000                      | no      | ✅         | Per-request timeout                                                                      |
 | `STELLAR_SERVER_SECRET_KEY`  | string | —                                     | Stellar secret key (S…)          | **yes** | ✖          | Server keypair for SEP-10 style wallet challenges; absent = wallet verification disabled |
+| `STELLAR_CONFIRMATION_POLL_INTERVAL_MS` | int | `10000` | 1000–600000 | no | ✖ | How often the worker polls Horizon for submitted tip confirmations |
 | `USDC_CONTRACT_ID`           | string | —                                     | Contract ID                      | no      | ✖          | Soroban USDC contract                                                                    |
 | `USDC_ISSUER`                | string | —                                     | Stellar public key (G…)          | no      | ✖          | USDC issuer account                                                                      |
 

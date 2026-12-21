@@ -13,6 +13,8 @@ running raw SQL by hand). Applied migrations are recorded in the dedicated
 | `pnpm db:migrate` | Apply pending migrations behind the safety gates. |
 | `pnpm db:migrate:approve` | Same as `db:migrate` plus explicit approval for dangerous statements. |
 | `pnpm db:rollback` | Roll back the most recent applied migration (`--steps=N` for more, exposed as `tsx src/db/run-migrations.ts --down --steps=N`). |
+| `pnpm db:status` | List applied and pending migrations without modifying the database. |
+| `pnpm db:reset` | Drop the local database, re-apply every migration from `prisma/migrations/`, and re-run the seed. Development only — never run against production. |
 | `pnpm verify-backup` | Deep-verify backup artifacts and append to the verification history. |
 
 The same operations exist as Make targets: `make migrate-dry-run`, `make

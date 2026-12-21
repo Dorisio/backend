@@ -50,6 +50,26 @@ Tests run as part of GitHub Actions CI:
 - Coverage reports are generated and uploaded
 - Tests must pass before merge
 
+## Chaos and recovery testing
+
+Circuit-breaker recovery scenarios for database, Redis, and Stellar failures
+live in `src/lib/chaos-resilience.test.ts` and
+`src/lib/stellar/submit-transaction.test.ts`. Failure modes, operator recovery
+steps, and reset behavior are documented in [CHAOS_TESTING.md](./CHAOS_TESTING.md).
+
+## Integration tests
+
+End-to-end flows that exercise several routes together live in
+`src/__tests__/integration/`:
+
+- `auth-flow.test.ts` — register → token issuance → profile read → refresh → logout
+- `tips-flow.test.ts` — tip creation, Stellar job enqueue, confirmation polling, freeze enforcement
+- `creators-flow.test.ts` — creator registration, duplicate/invalid input handling
+- `webhooks-flow.test.ts` — webhook registration, signed delivery, rejection paths
+
+They share an in-memory Prisma stand-in (`helpers.ts`) so no test database is
+required; CI runs them as part of `pnpm test:run`.
+
 ## Growing the Test Suite
 
 As the backend grows:

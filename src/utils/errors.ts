@@ -299,6 +299,16 @@ export class DatabaseError extends AppError {
   }
 }
 
+export class DatabaseUnavailableError extends AppError {
+  constructor(message = 'Database is temporarily unavailable', options: AppErrorOptions = {}) {
+    super(503, ErrorCodes.DATABASE_UNAVAILABLE, message, {
+      ...options,
+      expose: options.expose ?? true,
+    });
+    this.name = 'DatabaseUnavailableError';
+  }
+}
+
 export class ExternalServiceError extends AppError {
   constructor(message = 'An upstream service failed', details?: ErrorDetails) {
     super(502, ErrorCodes.EXTERNAL_SERVICE_ERROR, message, { details });
