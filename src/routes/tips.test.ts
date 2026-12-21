@@ -15,6 +15,8 @@ function createPrisma() {
       { id: 'asset_usdc', code: 'USDC', issuer: 'GISSUER', decimals: 7, enabled: true },
     ] as Row[],
     tips: [] as Row[],
+    tipFindManyResult: [] as Row[],
+    lastTipFindManyArgs: null as any,
   };
   let seq = 0;
 
@@ -63,6 +65,11 @@ function createPrisma() {
         const row = db.tips.find((t) => t.id === where.id);
         Object.assign(row, data);
         return row;
+      },
+      findMany: async (args: any) => {
+        db.lastTipFindManyArgs = args;
+        const take = typeof args.take === 'number' ? args.take : db.tipFindManyResult.length;
+        return db.tipFindManyResult.slice(0, take);
       },
     },
   };
@@ -271,6 +278,149 @@ describe('POST /api/v1/tips', () => {
     expect(res.statusCode).toBe(503);
     expect(ctx.db.tips).toHaveLength(1);
     expect(ctx.db.tips[0].status).toBe('failed');
+    await app.close();
+  });
+});
+
+describe('GET /api/v1/tips', () => {
+  let ctx: ReturnType<typeof createPrisma>;
+  const enqueue = vi.fn().mockResolvedValue(undefined);
+
+  beforeEach(() => {
+    ctx = createPrisma();
+    enqueue.mockClear();
+  });
+
+  it('requires an authenticated caller', async () => {
+    const app = await buildApp(ctx.prisma, enqueue);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/tips' });
+    expect(res.statusCode).toBe(401);
+    await app.close();
+  });
+
+  it('rejects an invalid amount or date range', async () => {
+    const app = await buildApp(ctx.prisma, enqueue);
+    const headers = { 'x-user-id': 'fan_1' };
+    for (const url of [
+      '/api/v1/tips?minAmount=50&maxAmount=10',
+      '/api/v1/tips?startDate=2026-02-01&endDate=2026-01-01',
+      '/api/v1/tips?status=not_a_status',
+    ]) {
+      const res = await app.inject({ method: 'GET', url, headers });
+      expect(res.statusCode).toBe(400);
+    }
+    expect(ctx.db.lastTipFindManyArgs).toBeNull();
+    await app.close();
+  });
+
+  it('applies filters scoped to the caller and orders newest first', async () => {
+    ctx.db.tipFindManyResult = [
+      { id: 'tip_2', createdAt: new Date('2026-01-02T00:00:00Z'), status: 'confirmed', amount: 40 },
+    ];
+    const app = await buildApp(ctx.prisma, enqueue);
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/tips?status=confirmed&minAmount=10&maxAmount=100&startDate=2026-01-01&endDate=2026-02-01',
+      headers: { 'x-user-id': 'fan_1' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.hasMore).toBe(false);
+    expect(body.data.nextCursor).toBeNull();
+
+    const where = ctx.db.lastTipFindManyArgs.where;
+    expect(where.fromUserId).toBe('fan_1');
+    expect(where.status).toBe('confirmed');
+    expect(where.amount).toEqual({ gte: 10, lte: 100 });
+    expect(where.createdAt.gte).toBeInstanceOf(Date);
+    expect(where.createdAt.lte).toBeInstanceOf(Date);
+    expect(ctx.db.lastTipFindManyArgs.orderBy).toEqual([
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ]);
+    await app.close();
+  });
+
+  it('paginates with a keyset cursor on (createdAt, id)', async () => {
+    ctx.db.tipFindManyResult = [
+      { id: 'tip_3', createdAt: new Date('2026-01-03T00:00:00Z'), status: 'pending', amount: 30 },
+      { id: 'tip_2', createdAt: new Date('2026-01-02T00:00:00Z'), status: 'pending', amount: 20 },
+    ];
+    const app = await buildApp(ctx.prisma, enqueue);
+    const headers = { 'x-user-id': 'fan_1' };
+
+    const first = await app.inject({ method: 'GET', url: '/api/v1/tips?limit=1', headers });
+    expect(first.statusCode).toBe(200);
+    const firstBody = first.json();
+    expect(firstBody.data.items).toHaveLength(1);
+    expect(firstBody.data.hasMore).toBe(true);
+    expect(firstBody.data.nextCursor).toBeTruthy();
+    expect(ctx.db.lastTipFindManyArgs.take).toBe(2);
+
+    const second = await app.inject({
+      method: 'GET',
+      url: `/api/v1/tips?limit=1&cursor=${encodeURIComponent(firstBody.data.nextCursor)}`,
+      headers,
+    });
+    expect(second.statusCode).toBe(200);
+    expect(ctx.db.lastTipFindManyArgs.where.OR).toEqual([
+      { createdAt: { lt: expect.any(Date) } },
+      { createdAt: expect.any(Date), id: { lt: 'tip_3' } },
+    ]);
+    await app.close();
+  });
+
+  it('rejects a malformed cursor', async () => {
+    const app = await buildApp(ctx.prisma, enqueue);
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/tips?cursor=not-a-cursor',
+      headers: { 'x-user-id': 'fan_1' },
+    });
+    expect(res.statusCode).toBe(400);
+    await app.close();
+  });
+});
+
+describe('GET /api/v1/creators/:id/tips', () => {
+  let ctx: ReturnType<typeof createPrisma>;
+  const enqueue = vi.fn().mockResolvedValue(undefined);
+
+  beforeEach(() => {
+    ctx = createPrisma();
+    enqueue.mockClear();
+  });
+
+  it('returns 404 for an unknown creator', async () => {
+    const app = await buildApp(ctx.prisma, enqueue);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/creators/missing/tips' });
+    expect(res.statusCode).toBe(404);
+    expect(ctx.db.lastTipFindManyArgs).toBeNull();
+    await app.close();
+  });
+
+  it('lists only the creator visible tips', async () => {
+    ctx.db.tipFindManyResult = [
+      { id: 'tip_9', createdAt: new Date('2026-01-05T00:00:00Z'), status: 'confirmed', amount: 5 },
+    ];
+    const app = await buildApp(ctx.prisma, enqueue);
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/creators/creator_1/tips?status=confirmed',
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.items[0].id).toBe('tip_9');
+    expect(ctx.db.lastTipFindManyArgs.where).toMatchObject({
+      creatorId: 'creator_1',
+      moderationState: 'visible',
+      status: 'confirmed',
+    });
     await app.close();
   });
 });

@@ -92,6 +92,7 @@ app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
 app.register(authRoutes(createAuditedPrismaClient()));
 app.register(settingsRoutes(createAuditedPrismaClient()));
 app.register(paymentRoutes(prisma));
+app.register(tipsRoutes(prisma));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 

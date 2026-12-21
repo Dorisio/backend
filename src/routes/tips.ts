@@ -1,10 +1,12 @@
-import type { FastifyInstance } from 'fastify';
-import type { PrismaClient } from '@prisma/client';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { resolveActor } from '../utils/actor';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { decodeCursor, encodeCursor } from '../utils/pagination';
+import { TipStatusSchema } from '../lib/status-enums';
 import {
   enqueueStellarSubmission,
   type StellarSubmissionJobData,
@@ -32,6 +34,95 @@ export const CreateTipSchema = z.object({
 });
 
 export type CreateTipInput = z.infer<typeof CreateTipSchema>;
+
+const DateStringSchema = z
+  .string()
+  .trim()
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'must be a valid ISO date');
+
+export const ListTipsQuerySchema = z
+  .object({
+    status: TipStatusSchema.optional(),
+    minAmount: z.coerce.number().finite().min(0).optional(),
+    maxAmount: z.coerce.number().finite().min(0).optional(),
+    startDate: DateStringSchema.optional(),
+    endDate: DateStringSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().trim().min(1).optional(),
+  })
+  .refine(
+    (q) =>
+      q.minAmount === undefined ||
+      q.maxAmount === undefined ||
+      q.minAmount <= q.maxAmount,
+    { message: 'minAmount must be less than or equal to maxAmount', path: ['minAmount'] }
+  )
+  .refine(
+    (q) =>
+      q.startDate === undefined ||
+      q.endDate === undefined ||
+      Date.parse(q.startDate) < Date.parse(q.endDate),
+    { message: 'startDate must be before endDate', path: ['startDate'] }
+  );
+
+export type ListTipsQuery = z.infer<typeof ListTipsQuerySchema>;
+
+const DEFAULT_LIST_LIMIT = 20;
+
+/** Maps validated query filters onto a Prisma Tip where clause. Returns null for a malformed cursor. */
+function buildListWhere(base: Prisma.TipWhereInput, q: ListTipsQuery): Prisma.TipWhereInput | null {
+  const where: Prisma.TipWhereInput = { ...base };
+  if (q.status) where.status = q.status;
+  if (q.minAmount !== undefined || q.maxAmount !== undefined) {
+    where.amount = {
+      ...(q.minAmount !== undefined ? { gte: q.minAmount } : {}),
+      ...(q.maxAmount !== undefined ? { lte: q.maxAmount } : {}),
+    };
+  }
+  if (q.startDate || q.endDate) {
+    where.createdAt = {
+      ...(q.startDate ? { gte: new Date(q.startDate) } : {}),
+      ...(q.endDate ? { lte: new Date(q.endDate) } : {}),
+    };
+  }
+  if (q.cursor) {
+    // Keyset page boundary on (createdAt DESC, id DESC): rows strictly after
+    // the cursor position, so pages never skip or repeat a tip.
+    let decoded;
+    try {
+      decoded = decodeCursor(q.cursor);
+    } catch {
+      return null;
+    }
+    const createdAt =
+      typeof decoded.values?.createdAt === 'number'
+        ? new Date(decoded.values.createdAt)
+        : null;
+    where.OR = createdAt
+      ? [
+          { createdAt: { lt: createdAt } },
+          { createdAt, id: { lt: decoded.id } },
+        ]
+      : [{ id: { lt: decoded.id } }];
+  }
+  return where;
+}
+
+function parseListQuery(
+  query: unknown
+):
+  | { ok: true; value: ListTipsQuery }
+  | { ok: false; issues: Array<{ path: string; message: string }> } {
+  const parsed = ListTipsQuerySchema.safeParse(query ?? {});
+  if (parsed.success) return { ok: true, value: parsed.data };
+  return {
+    ok: false,
+    issues: parsed.error.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      message: issue.message,
+    })),
+  };
+}
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -160,6 +251,76 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
       }
 
       return reply.status(201).send(formatSuccess(tip));
+    });
+
+    /**
+     * Shared handler for the tip listing endpoints (#387): validated filters,
+     * keyset pagination on (createdAt DESC, id DESC), newest first.
+     */
+    async function listTips(
+      request: FastifyRequest,
+      reply: FastifyReply,
+      base: Prisma.TipWhereInput
+    ) {
+      const query = parseListQuery(request.query);
+      if (!query.ok) {
+        return reply.status(400).send(
+          formatError('Invalid tip query', ErrorCodes.VALIDATION_ERROR, {
+            issues: query.issues,
+          })
+        );
+      }
+      const where = buildListWhere(base, query.value);
+      if (!where) {
+        return reply.status(400).send(formatError('Invalid cursor', ErrorCodes.VALIDATION_ERROR));
+      }
+
+      const limit = query.value.limit ?? DEFAULT_LIST_LIMIT;
+      const rows = await prisma.tip.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+      });
+
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
+      const last = items[items.length - 1];
+      return reply.status(200).send(
+        formatSuccess({
+          items,
+          nextCursor:
+            hasMore && last
+              ? encodeCursor({ id: last.id, values: { createdAt: last.createdAt.getTime() } })
+              : null,
+          hasMore,
+        })
+      );
+    }
+
+    /**
+     * GET /api/v1/tips — the caller's own tip history (authenticated),
+     * filtered by status, amount range or date range.
+     */
+    app.get('/api/v1/tips', async (request, reply) => {
+      const actor = await resolveActor(prisma, request, reply);
+      if (!actor) return;
+      return listTips(request, reply, { fromUserId: actor.id });
+    });
+
+    /**
+     * GET /api/v1/creators/:id/tips — a creator's public tip feed.
+     * Only tips visible to readers are served.
+     */
+    app.get('/api/v1/creators/:id/tips', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const creator = await prisma.creator.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!creator) {
+        return reply.status(404).send(formatError('Creator not found', ErrorCodes.NOT_FOUND));
+      }
+      return listTips(request, reply, { creatorId: creator.id, moderationState: 'visible' });
     });
   };
 }
