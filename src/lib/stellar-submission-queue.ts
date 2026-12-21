@@ -1,5 +1,7 @@
 import { Queue } from 'bullmq';
+import { getConfig } from '../config/loader';
 import { logger } from '../utils/logger';
+import { CircuitBreaker } from './circuit-breaker';
 
 /** BullMQ queue that carries tip submissions to the Stellar worker. */
 export const STELLAR_SUBMISSION_QUEUE = 'stellar:submit-transaction';
@@ -26,6 +28,7 @@ export function stellarBackoffDelayMs(attemptsMade: number): number {
 }
 
 let queue: Queue<StellarSubmissionJobData> | null = null;
+let redisBreaker: CircuitBreaker | null = null;
 
 export function redisConnection() {
   const url = new URL(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
@@ -49,18 +52,44 @@ export function getStellarSubmissionQueue(): Queue<StellarSubmissionJobData> {
       },
     });
   }
+
   return queue;
+}
+
+export function getRedisCircuitBreaker(): CircuitBreaker {
+  if (!redisBreaker) {
+    const cfg = getConfig();
+    redisBreaker = new CircuitBreaker('redis-submission-queue', {
+      failureThreshold: cfg.CIRCUIT_BREAKER_VOLUME_THRESHOLD,
+      resetTimeoutMs: cfg.CIRCUIT_BREAKER_RESET_TIMEOUT_MS,
+      successThreshold: cfg.CIRCUIT_BREAKER_SUCCESS_THRESHOLD,
+      timeoutMs: cfg.CIRCUIT_BREAKER_TIMEOUT_MS,
+    });
+  }
+  return redisBreaker;
+}
+
+export interface StellarSubmissionQueueDeps {
+  queue?: Pick<Queue<StellarSubmissionJobData>, 'add'>;
+  breaker?: CircuitBreaker;
 }
 
 /**
  * Queue a pending tip for asynchronous submission to Stellar.
  * The tip id doubles as the job id so a retried request cannot enqueue twice.
  */
-export async function enqueueStellarSubmission(data: StellarSubmissionJobData): Promise<void> {
+export async function enqueueStellarSubmission(
+  data: StellarSubmissionJobData,
+  deps: StellarSubmissionQueueDeps = {}
+): Promise<void> {
   try {
-    await getStellarSubmissionQueue().add(STELLAR_SUBMISSION_JOB, data, {
-      jobId: `stellar-submit-${data.tipId}`,
-    });
+    const queueForEnqueue = deps.queue ?? getStellarSubmissionQueue();
+    const breaker = deps.breaker ?? getRedisCircuitBreaker();
+    await breaker.execute(() =>
+      queueForEnqueue.add(STELLAR_SUBMISSION_JOB, data, {
+        jobId: `stellar-submit-${data.tipId}`,
+      })
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error({ tipId: data.tipId, error: message }, 'Failed to enqueue Stellar submission job');

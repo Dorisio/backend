@@ -1,7 +1,9 @@
 import type { PrismaClient } from '@prisma/client';
 import { Asset, Horizon, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
+import { getConfig } from '../../config/loader';
 import { logger } from '../../utils/logger';
+import { CircuitBreaker } from '../circuit-breaker';
 import {
   STELLAR_SUBMISSION_QUEUE,
   stellarBackoffDelayMs,
@@ -28,6 +30,7 @@ export interface StellarSubmissionDeps {
   signer: Keypair;
   networkPassphrase: string;
   now?: () => Date;
+  circuitBreaker?: CircuitBreaker;
 }
 
 export interface SubmissionAttempt {
@@ -78,7 +81,15 @@ function paymentAsset(tip: TipForSubmission): Asset {
     if (tip.assetCode.toUpperCase() === 'XLM') return Asset.native();
     throw new UnrecoverableError(`Asset ${tip.assetCode} has no issuer`);
   }
+
   return new Asset(tip.assetCode, tip.assetIssuer);
+}
+
+function executeHorizonCall<T>(
+  deps: StellarSubmissionDeps,
+  operation: () => Promise<T>
+): Promise<T> {
+  return deps.circuitBreaker ? deps.circuitBreaker.execute(operation) : operation();
 }
 
 async function buildSignedPayment(tip: TipForSubmission, deps: StellarSubmissionDeps) {
@@ -97,10 +108,10 @@ async function buildSignedPayment(tip: TipForSubmission, deps: StellarSubmission
     throw new UnrecoverableError(`Tip ${tip.id} amount does not cover the asset fee`);
   }
 
-  const [source, baseFee] = await Promise.all([
-    deps.horizon.loadAccount(deps.signer.publicKey()),
-    deps.horizon.fetchBaseFee(),
-  ]);
+  const source = await executeHorizonCall(deps, () =>
+    deps.horizon.loadAccount(deps.signer.publicKey())
+  );
+  const baseFee = await executeHorizonCall(deps, () => deps.horizon.fetchBaseFee());
 
   const transaction = new TransactionBuilder(source, {
     fee: String(baseFee),
@@ -127,9 +138,11 @@ async function markSubmitted(prisma: SubmissionPrisma, tipId: string, transactio
   });
 }
 
-async function findTransaction(horizon: SubmissionHorizon, hash: string) {
+async function findTransaction(deps: StellarSubmissionDeps, hash: string) {
   try {
-    return await horizon.transactions().transaction(hash).call();
+    return await executeHorizonCall(deps, () =>
+      deps.horizon.transactions().transaction(hash).call()
+    );
   } catch (error) {
     if (isHorizonNotFound(error)) return null;
     throw error;
@@ -165,7 +178,7 @@ export async function processStellarSubmission(
 
   try {
     if (tip.transactionHash) {
-      const previous = await findTransaction(deps.horizon, tip.transactionHash);
+      const previous = await findTransaction(deps, tip.transactionHash);
       if (previous?.successful) {
         await markSubmitted(deps.prisma, tip.id, tip.transactionHash);
         return { transactionHash: tip.transactionHash };
@@ -182,7 +195,7 @@ export async function processStellarSubmission(
 
     const { transaction, hash, netAmount, feeAmount } = await buildSignedPayment(tip, deps);
     await deps.prisma.tip.update({ where: { id: tip.id }, data: { transactionHash: hash } });
-    await deps.horizon.submitTransaction(transaction);
+    await executeHorizonCall(deps, () => deps.horizon.submitTransaction(transaction));
     await markSubmitted(deps.prisma, tip.id, hash);
 
     logger.info(
@@ -214,13 +227,27 @@ export function createStellarSubmissionWorker(
   deps: StellarSubmissionDeps,
   connection: ConnectionOptions
 ): Worker<StellarSubmissionJobData> {
+  const cfg = getConfig();
+  const workerDeps: StellarSubmissionDeps = {
+    ...deps,
+    circuitBreaker:
+      deps.circuitBreaker ??
+      (cfg.STELLAR_CIRCUIT_BREAKER_ENABLED
+        ? new CircuitBreaker('stellar-horizon', {
+            failureThreshold: cfg.CIRCUIT_BREAKER_VOLUME_THRESHOLD,
+            resetTimeoutMs: cfg.CIRCUIT_BREAKER_RESET_TIMEOUT_MS,
+            successThreshold: cfg.CIRCUIT_BREAKER_SUCCESS_THRESHOLD,
+            timeoutMs: cfg.CIRCUIT_BREAKER_TIMEOUT_MS,
+          })
+        : undefined),
+  };
   return new Worker<StellarSubmissionJobData>(
     STELLAR_SUBMISSION_QUEUE,
     (job) =>
       processStellarSubmission(
         job.data,
         { attemptsMade: job.attemptsMade, maxAttempts: job.opts.attempts ?? 1 },
-        deps
+        workerDeps
       ),
     { connection, settings: { backoffStrategy: stellarBackoffDelayMs } }
   );

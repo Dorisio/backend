@@ -10,6 +10,7 @@ import { UnrecoverableError } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 import { applyAssetFee, processStellarSubmission } from './submit-transaction';
 import { stellarBackoffDelayMs } from '../stellar-submission-queue';
+import { CircuitBreaker, CircuitBreakerOpenError } from '../circuit-breaker';
 
 type Row = Record<string, any>;
 
@@ -120,6 +121,40 @@ describe('stellarBackoffDelayMs', () => {
 });
 
 describe('processStellarSubmission', () => {
+  it('trips on Horizon outage and recovers automatically', async () => {
+    const { deps, horizon, job } = setup();
+    let now = 0;
+    deps.circuitBreaker = new CircuitBreaker('stellar-chaos', {
+      failureThreshold: 2,
+      resetTimeoutMs: 100,
+      successThreshold: 1,
+      timeoutMs: 1_000,
+      now: () => now,
+    });
+    horizon.loadAccount
+      .mockRejectedValueOnce(new Error('Horizon unavailable'))
+      .mockRejectedValueOnce(new Error('Horizon unavailable'));
+
+    await expect(processStellarSubmission(job, first, deps)).rejects.toThrow(
+      'Horizon unavailable'
+    );
+    await expect(processStellarSubmission(job, first, deps)).rejects.toThrow(
+      'Horizon unavailable'
+    );
+    await expect(processStellarSubmission(job, first, deps)).rejects.toBeInstanceOf(
+      CircuitBreakerOpenError
+    );
+    expect(horizon.loadAccount).toHaveBeenCalledTimes(2);
+
+    now = 101;
+    await expect(processStellarSubmission(job, first, deps)).resolves.toEqual({
+      transactionHash: expect.any(String),
+      netAmount: '9.9000000',
+      feeAmount: '0.1000000',
+    });
+    expect(deps.circuitBreaker?.currentState).toBe('closed');
+  });
+
   it('builds, signs and submits the payment, then stores the hash on the tip', async () => {
     const { tip, deps, horizon, submitted, job } = setup();
 
