@@ -33,6 +33,7 @@ import {
   profilingRoutes,
 } from './routes/profiling';
 import { installSensitiveQueryAudit } from './lib/sensitive-query-audit';
+import { rateLimitMetricsHook } from './lib/rate-limit-metrics';
 import { initializeCronJobs } from './lib/cron-jobs';
 import { installDatabaseCircuitBreaker } from './lib/database-circuit-breaker';
 
@@ -74,6 +75,7 @@ app.addHook('preHandler', idempotencyHook(prisma));
 app.addHook('preHandler', walletFlagGuard(prisma));
 app.addHook('onSend', cacheSendHook);
 app.addHook('onResponse', profilingOnResponseHook());
+app.addHook('onResponse', rateLimitMetricsHook);
 
 // Public creator discovery feed
 const createAuditedPrismaClient = (): PrismaClient => {

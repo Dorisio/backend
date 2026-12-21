@@ -1,0 +1,23 @@
+{
+  "annotations": { "list": [] },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    { "datasource": { "type": "prometheus", "uid": "dorisio-prometheus" }, "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }, "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 }, "id": 1, "targets": [{ "expr": "sum by (route) (rate(dorisio_rate_limit_requests_total[5m]))", "legendFormat": "{{route}}", "refId": "A" }], "title": "Rate limit usage by endpoint", "type": "timeseries" },
+    { "datasource": { "type": "prometheus", "uid": "dorisio-prometheus" }, "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }, "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 }, "id": 2, "targets": [{ "expr": "sum by (route) (rate(dorisio_rate_limit_requests_total{outcome=\"rejected\"}[5m]))", "legendFormat": "{{route}}", "refId": "A" }], "title": "Rejections by endpoint", "type": "timeseries" },
+    { "datasource": { "type": "prometheus", "uid": "dorisio-prometheus" }, "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 0.6 }, { "color": "red", "value": 0.85 }] } }, "overrides": [] }, "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 }, "id": 3, "targets": [{ "expr": "sum by (client, class) (rate(dorisio_rate_limit_client_requests_total[5m])) * 300 / on(class) group_left dorisio_rate_limit_configured_max", "legendFormat": "{{client}} ({{class}})", "refId": "A" }], "title": "Clients approaching their limit (estimated window usage)", "type": "timeseries" },
+    { "datasource": { "type": "prometheus", "uid": "dorisio-prometheus" }, "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }, "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 }, "id": 4, "targets": [{ "expr": "topk(10, sum by (client) (rate(dorisio_rate_limit_client_rejections_total[5m])))", "legendFormat": "{{client}}", "refId": "A" }], "title": "Clients over their limit (rejections)", "type": "timeseries" },
+    { "datasource": { "type": "prometheus", "uid": "dorisio-prometheus" }, "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }, "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 }, "id": 5, "targets": [{ "expr": "dorisio_rate_limit_configured_max", "legendFormat": "{{class}} budget", "refId": "A" }, { "expr": "dorisio_rate_limit_configured_window_seconds", "legendFormat": "{{class}} window (s)", "refId": "B" }], "title": "Configured rate limit budgets by class", "type": "timeseries" }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["dorisio", "rate-limits", "prometheus"],
+  "time": { "from": "now-30d", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Dorisio Rate Limits",
+  "uid": "dorisio-rate-limits",
+  "version": 1
+}
