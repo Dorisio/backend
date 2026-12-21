@@ -15,3 +15,5 @@ yarn-debug.log*
 *.swo
 profiling-data/
 private/
+security-report.json
+audit-report.json

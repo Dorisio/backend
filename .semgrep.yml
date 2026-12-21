@@ -1,0 +1,156 @@
+rules:
+
+  # Hard-coded secrets – catch the most common patterns. The malware-guard
+  # workflow handles supply-chain patterns; this file covers application code.
+  - id: hardcoded-secret-assignment
+    patterns:
+      - pattern: |
+          const $KEY = "..."
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i)(password|passwd|secret|token|api_?key|private_?key|auth_?key|access_?key|client_?secret)
+    message: >
+      Hardcoded credential assigned to '$KEY'. Store secrets in environment
+      variables or a secrets manager, never in source code.
+    languages: [typescript, javascript]
+    severity: ERROR
+    paths:
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.spec.ts"
+
+  - id: hardcoded-secret-property
+    patterns:
+      - pattern: |
+          { ..., $KEY: "...", ... }
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i)(password|passwd|secret|token|api_?key|private_?key)
+    message: >
+      Hardcoded credential in object literal at key '$KEY'. Use process.env
+      references instead.
+    languages: [typescript, javascript]
+    severity: ERROR
+    paths:
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.spec.ts"
+        - "docs/**"
+
+  # SQL injection via string interpolation
+  - id: sql-string-interpolation
+    pattern: |
+      $DB.query(`...${...}...`)
+    message: >
+      Potential SQL injection: query string uses template-literal interpolation.
+      Use parameterized queries ($1 placeholders) or Prisma's typed methods.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: sql-string-concatenation
+    pattern: |
+      $DB.query("..." + ...)
+    message: >
+      Potential SQL injection: query string uses concatenation. Use
+      parameterized queries or Prisma's typed methods.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  # Dangerous eval / Function constructor
+  - id: no-eval
+    patterns:
+      - pattern: eval(...)
+    message: >
+      eval() executes arbitrary code and is forbidden. Refactor to avoid
+      dynamic code execution.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: no-function-constructor
+    pattern: new Function(...)
+    message: >
+      new Function() executes arbitrary code. Use a safe alternative.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  # Child process with unsanitized input
+  - id: child-process-exec-with-variable
+    patterns:
+      - pattern: exec($CMD, ...)
+      - pattern-not: exec("...", ...)
+    message: >
+      exec() called with a variable command. Shell injection is possible if
+      $CMD contains user input. Use execFile() or spawn() with an argument
+      array instead.
+    languages: [typescript, javascript]
+    severity: WARNING
+
+  # Prototype pollution
+  - id: prototype-pollution
+    patterns:
+      - pattern: $OBJ["__proto__"] = ...
+      - pattern: $OBJ[__proto__] = ...
+    message: >
+      Direct assignment to __proto__ can pollute the prototype chain. Use
+      Object.create(null) or structuredClone() for safe object construction.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  # Weak cryptography
+  - id: weak-hash-md5
+    patterns:
+      - pattern: createHash("md5")
+      - pattern: createHash('md5')
+    message: >
+      MD5 is cryptographically broken. Use SHA-256 or stronger for security-
+      relevant hashing.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: weak-hash-sha1
+    patterns:
+      - pattern: createHash("sha1")
+      - pattern: createHash('sha1')
+    message: >
+      SHA-1 is deprecated for security-relevant uses. Use SHA-256 or stronger.
+    languages: [typescript, javascript]
+    severity: WARNING
+
+  # Insecure JWT algorithm
+  - id: jwt-none-algorithm
+    patterns:
+      - pattern: |
+          jwt.sign($PAYLOAD, $SECRET, { ..., algorithm: "none", ... })
+      - pattern: |
+          jwt.verify($TOKEN, $SECRET, { ..., algorithms: ["none"], ... })
+    message: >
+      The JWT "none" algorithm disables signature verification. Use HS256,
+      RS256, or ES256.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  # Path traversal
+  - id: path-traversal-join
+    patterns:
+      - pattern: path.join($BASE, $USER_INPUT)
+      - pattern-not: path.join($BASE, "...")
+    message: >
+      path.join() with user-supplied input may allow path traversal. Validate
+      and sanitize the input before constructing file paths.
+    languages: [typescript, javascript]
+    severity: WARNING
+
+  # Logging sensitive fields
+  - id: log-sensitive-field
+    patterns:
+      - pattern: |
+          $LOG.info({ ..., password: $V, ... }, ...)
+      - pattern: |
+          $LOG.info({ ..., token: $V, ... }, ...)
+      - pattern: |
+          $LOG.debug({ ..., password: $V, ... }, ...)
+    message: >
+      Logging an object containing a sensitive field (password/token). Redact
+      before logging.
+    languages: [typescript, javascript]
+    severity: WARNING

@@ -1,0 +1,123 @@
+name: Security
+
+# Runs on every PR and every push to main/develop so security regressions are
+# caught before merge. All three jobs must pass for the check suite to go green.
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  # ── 1. Dependency vulnerability scan ──────────────────────────────────────
+  dependency-scan:
+    name: Dependency vulnerability scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # pnpm audit exits non-zero when any finding meets the threshold.
+      # `--audit-level high` skips low/moderate noise and fails on high/critical.
+      - name: Audit dependencies (fail on high/critical)
+        run: pnpm audit --audit-level high
+
+      # Always upload the full JSON report as an artifact so findings are
+      # visible even when the step above passes (non-zero exit artifact
+      # preservation is handled by `if: always()`).
+      - name: Generate full audit report
+        if: always()
+        run: pnpm audit --json > audit-report.json || true
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-report
+          path: audit-report.json
+          retention-days: 30
+
+  # ── 2. SAST – Semgrep ─────────────────────────────────────────────────────
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    # Semgrep is free for open-source usage; no token required for the
+    # community rule-sets. Set SEMGREP_APP_TOKEN in repository secrets to
+    # enable dashboard reporting and additional managed rules.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        uses: semgrep/semgrep-action@v1
+        with:
+          # Runs the project-local .semgrep.yml plus the upstream security
+          # rule-sets; findings flagged ERROR severity fail the step.
+          config: >-
+            .semgrep.yml
+            p/typescript
+            p/nodejs
+            p/jwt
+            p/sql-injection
+            p/secrets
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+      # The semgrep-action writes sarif to semgrep.sarif; upload it even when
+      # the scan step fails so reviewers can see what blocked the build.
+      - name: Upload SARIF report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semgrep-sarif
+          path: semgrep.sarif
+          retention-days: 30
+
+  # ── 3. Custom security checks (repo-local rules) ───────────────────────────
+  custom-security:
+    name: Custom security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run custom security checks
+        run: pnpm security:check
+
+      - name: Upload security report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-report
+          path: security-report.json
+          retention-days: 30

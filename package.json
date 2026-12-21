@@ -34,6 +34,7 @@
     "quality:check": "pnpm test -- --coverage && QUALITY_ENFORCE=true pnpm quality:report",
     "verify-backup": "tsx scripts/verify-backup.ts",
     "db:check-integrity": "tsx scripts/check-referential-integrity.ts",
+    "security:check": "node scripts/security-check.mjs",
     "profile:endpoints": "tsx src/lib/profile-endpoints.ts",
     "profile:baseline": "tsx src/lib/profile-endpoints.ts --baseline",
     "profile:cpu": "node --cpu-prof --cpu-prof-dir=profiling-data dist/index.js",
