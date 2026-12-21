@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { requireAdmin } from '../utils/actor';
+import { createKeysetQuery, getCursorFromItem } from '../utils/pagination';
 import { DisputeStatusSchema, parseStatusOrReply } from '../lib/status-enums';
 import {
   computeDisputeAnalytics,
@@ -180,9 +181,26 @@ export function disputesRoutes(prisma: DisputesPrisma) {
     const rawOffset = Number(query.offset ?? 0);
     const offset = Number.isFinite(rawOffset) ? Math.max(Math.trunc(rawOffset), 0) : 0;
 
-    const [disputes, total] = await Promise.all([
+    // `cursor` (from `nextCursor`) is preferred; `offset` stays for older clients.
+    const cursor = typeof query.cursor === 'string' && query.cursor ? query.cursor : undefined;
+    if (cursor && query.offset !== undefined) {
+      return reply
+        .status(400)
+        .send(formatError('Use either "cursor" or "offset"', ErrorCodes.VALIDATION_ERROR));
+    }
+
+    let page;
+    try {
+      page = createKeysetQuery({ where }, cursor);
+    } catch {
+      return reply
+        .status(400)
+        .send(formatError('Invalid "cursor"', ErrorCodes.VALIDATION_ERROR));
+    }
+
+    const [rows, total] = await Promise.all([
       prisma.dispute.findMany({
-        where,
+        ...page,
         include: {
           creator: {
             select: {
@@ -192,12 +210,16 @@ export function disputesRoutes(prisma: DisputesPrisma) {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
-        take: limit,
+        // One extra row shows whether there is another page.
+        take: limit + 1,
         skip: offset,
       }),
       prisma.dispute.count({ where }),
     ]);
+
+    const disputes = rows.slice(0, limit);
+    const last = disputes[disputes.length - 1];
+    const nextCursor = rows.length > limit && last ? getCursorFromItem(last) : null;
 
     return reply.status(200).send(
       formatSuccess({
@@ -205,6 +227,7 @@ export function disputesRoutes(prisma: DisputesPrisma) {
         total,
         limit,
         offset,
+        nextCursor,
       })
     );
   };
