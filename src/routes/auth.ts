@@ -14,6 +14,7 @@ import {
   verifyToken,
   type AuthPrisma,
 } from '../lib/auth-tokens';
+import { validateBody } from '../lib/validation';
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -30,85 +31,84 @@ const refreshSchema = z.object({
 type AuthRoutesPrisma = AuthPrisma &
   Pick<PrismaClient, 'verificationToken' | 'auditLog' | '$transaction'>;
 
-function validationError(error: z.ZodError) {
-  return formatError('The request data is invalid', ErrorCodes.VALIDATION_ERROR, {
-    issues: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
-  });
-}
-
 function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string })?.code === 'P2002';
 }
 
 export function authRoutes(prisma: AuthRoutesPrisma) {
   return async (app: FastifyInstance) => {
-    app.post('/api/v1/auth/register', async (request, reply) => {
-      const parsed = registerSchema.safeParse(request.body ?? {});
-      if (!parsed.success) return reply.status(400).send(validationError(parsed.error));
-      const { email, password, name } = parsed.data;
+    app.post(
+      '/api/v1/auth/register',
+      { preHandler: validateBody(registerSchema) },
+      async (request, reply) => {
+        const { email, password, name } = request.body as z.infer<typeof registerSchema>;
 
-      const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-      if (existing) {
-        return reply
-          .status(409)
-          .send(formatError('Email is already registered', ErrorCodes.CONFLICT));
-      }
-
-      const passwordHash = await hashPassword(password);
-      const verificationToken = randomBytes(32).toString('hex');
-
-      try {
-        const user = await prisma.$transaction(async (tx) => {
-          const created = await tx.user.create({
-            data: { email, password: passwordHash, name, verified: false },
-            select: { id: true, email: true, name: true, verified: true, createdAt: true },
-          });
-          await tx.verificationToken.create({
-            data: {
-              email,
-              userId: created.id,
-              token: createHash('sha256').update(verificationToken).digest('hex'),
-              expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
-            },
-          });
-          await tx.auditLog.create({
-            data: {
-              userId: created.id,
-              action: 'user.register',
-              resource: 'user',
-              resourceId: created.id,
-              changes: { email },
-              ipAddress: request.ip,
-              requestId: request.id,
-            },
-          });
-          return created;
-        });
-
-        logger.info({ userId: user.id }, 'User registered; email verification pending');
-        return reply.status(201).send(formatSuccess(user));
-      } catch (error) {
-        if (isUniqueViolation(error)) {
+        const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+        if (existing) {
           return reply
             .status(409)
             .send(formatError('Email is already registered', ErrorCodes.CONFLICT));
         }
-        throw error;
-      }
-    });
 
-    app.post('/api/v1/auth/refresh', async (request, reply) => {
-      const parsed = refreshSchema.safeParse(request.body ?? {});
-      if (!parsed.success) return reply.status(400).send(validationError(parsed.error));
+        const passwordHash = await hashPassword(password);
+        const verificationToken = randomBytes(32).toString('hex');
 
-      const tokens = await rotateRefreshToken(prisma, parsed.data.refreshToken);
-      if (!tokens) {
-        return reply
-          .status(401)
-          .send(formatError('Invalid or expired refresh token', ErrorCodes.UNAUTHORIZED));
+        try {
+          const user = await prisma.$transaction(async (tx) => {
+            const created = await tx.user.create({
+              data: { email, password: passwordHash, name, verified: false },
+              select: { id: true, email: true, name: true, verified: true, createdAt: true },
+            });
+            await tx.verificationToken.create({
+              data: {
+                email,
+                userId: created.id,
+                token: createHash('sha256').update(verificationToken).digest('hex'),
+                expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
+              },
+            });
+            await tx.auditLog.create({
+              data: {
+                userId: created.id,
+                action: 'user.register',
+                resource: 'user',
+                resourceId: created.id,
+                changes: { email },
+                ipAddress: request.ip,
+                requestId: request.id,
+              },
+            });
+            return created;
+          });
+
+          logger.info({ userId: user.id }, 'User registered; email verification pending');
+          return reply.status(201).send(formatSuccess(user));
+        } catch (error) {
+          if (isUniqueViolation(error)) {
+            return reply
+              .status(409)
+              .send(formatError('Email is already registered', ErrorCodes.CONFLICT));
+          }
+          throw error;
+        }
       }
-      return reply.send(formatSuccess(tokens));
-    });
+    );
+
+    app.post(
+      '/api/v1/auth/refresh',
+      { preHandler: validateBody(refreshSchema) },
+      async (request, reply) => {
+        const { refreshToken } = request.body as z.infer<typeof refreshSchema>;
+
+        const tokens = await rotateRefreshToken(prisma, refreshToken);
+        if (!tokens) {
+          return reply
+            .status(401)
+            .send(formatError('Invalid or expired refresh token', ErrorCodes.UNAUTHORIZED));
+        }
+        return reply.send(formatSuccess(tokens));
+      }
+    );
 
     app.post('/api/v1/auth/logout', async (request, reply) => {
       const token = bearerToken(request);
