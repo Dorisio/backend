@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { config } from './config/env';
 import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
-import { getPoolHealthStatus } from './db/connection';
+import { healthRoutes } from './routes/health';
 import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
 import { corsPlugin } from './lib/cors';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
@@ -51,24 +51,8 @@ installRequestId(app);
 installRequestLogging(app);
 app.register(corsPlugin);
 
-// Health check route
-app.get('/health', async () => {
-  const dbHealth = getPoolHealthStatus();
-  return {
-    status: dbHealth.status,
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    db: dbHealth,
-  };
-});
-
-// Readiness probe
-app.get('/readiness', async () => {
-  return {
-    status: 'ready',
-    timestamp: new Date().toISOString(),
-  };
-});
+// Health, readiness and liveness probes
+app.register(healthRoutes());
 
 const prisma = new PrismaClient();
 installSensitiveQueryAudit(prisma);

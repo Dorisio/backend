@@ -3,7 +3,7 @@ import { bearerToken, verifyToken } from '../lib/auth-tokens';
 import { logger as rootLogger } from '../utils/logger';
 
 /** Health probes would otherwise drown real traffic in access logs. */
-const SKIPPED_PATHS = new Set(['/health', '/readiness']);
+const SKIPPED_PATHS = new Set(['/health', '/readiness', '/liveness']);
 
 /** Methods whose bodies may carry credentials and are therefore logged redacted. */
 const BODY_LOGGING_METHODS = new Set(['POST', 'PUT', 'PATCH']);
@@ -79,7 +79,7 @@ function pathOf(request: FastifyRequest): string {
  *   request id, and the authenticated user id when known;
  * - POST/PUT/PATCH bodies are logged with sensitive fields redacted;
  * - 5xx responses are logged at error level, everything else at info;
- * - health checks (/health, /readiness) are excluded.
+ * - health checks (/health, /readiness, /liveness) are excluded.
  *
  * Register with `installRequestLogging(app)` on the root instance; Fastify's
  * built-in request logging is disabled via `disableRequestLogging` so each

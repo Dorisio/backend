@@ -205,7 +205,9 @@ See [docs/RATE_LIMITING.md](docs/RATE_LIMITING.md).
 
 ### Monitoring
 
-- `GET /health` - Enhanced health check (DB status, uptime, memory usage, Node.js version)
+- `GET /health` - Status of the database, Redis and Stellar Horizon, plus pool metrics and uptime; 503 if a dependency is down
+- `GET /readiness` - 503 until the database, Redis and Horizon are all reachable
+- `GET /liveness` - Process is responding (checks no dependencies)
 - `GET /metrics` - Prometheus metrics
 - `GET /metrics/json` - JSON metrics
 
