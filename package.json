@@ -26,6 +26,8 @@
     "db:migrate:dry-run": "tsx src/db/run-migrations.ts --dry-run",
     "db:migrate:approve": "tsx src/db/run-migrations.ts --up --approve-dangerous",
     "db:rollback": "tsx src/db/run-migrations.ts --down",
+    "db:status": "tsx src/db/run-migrations.ts --status",
+    "db:reset": "prisma migrate reset --force",
     "worker": "tsx src/lib/workers/index.ts",
     "jobs:status": "tsx src/lib/jobs/cli-status.ts",
     "quality:report": "tsx scripts/quality-report.ts",
