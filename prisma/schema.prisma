@@ -180,6 +180,7 @@ model Creator {
   webhooks             Webhook[]
   freezes              AccountFreeze[]
   payments             Payment[]
+  disputes             Dispute[]
   payouts              Payout[]
   scheduledPayments    ScheduledPayment[]
   verificationRequests CreatorVerificationRequest[]
@@ -560,8 +561,9 @@ model Payment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  events  PaymentEvent[]
-  refunds Refund[]
+  events   PaymentEvent[]
+  refunds  Refund[]
+  disputes Dispute[]
 
   @@index([userId, createdAt])
   @@index([creatorId])
@@ -650,6 +652,44 @@ model Refund {
 
   @@index([paymentId])
   @@index([status])
+}
+
+enum DisputeStatus {
+  reported
+  investigating
+  resolved
+  dismissed
+}
+
+// Tracks payment disputes/chargebacks along with their reason so systemic
+// payment issues and creator/reason trends can be analyzed.
+model Dispute {
+  id        String  @id @default(cuid())
+  paymentId String
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  creatorId String?
+  creator   Creator? @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+
+  providerRef   String?
+  amount        Float
+  currency      String        @default("USD")
+  reason        String
+  reasonDetails String?
+  status        DisputeStatus @default(reported)
+  resolution    String?
+  resolvedBy    String?
+  resolvedAt    DateTime?
+  metadata      Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([paymentId])
+  @@index([creatorId, createdAt])
+  @@index([reason, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
 }
 
 model WalletFlag {
