@@ -70,6 +70,9 @@ const en = {
   'invoices.creator_not_found': 'Creator profile not found',
   'invoices.invalid_period': 'Invalid invoice ID format. Expected YYYY-MM.',
   'invoices.not_found_for_period': 'Invoice not found for this period',
+  'developers.key_not_found': 'API key not found',
+  'developers.usage_invalid_range': 'from and to must be valid YYYY-MM-DD dates with from on or before to',
+  'developers.usage_range_too_long': 'The requested usage range cannot exceed {max} days',
 
   // Zod issue messages surfaced through validation `details`.
   'validation.old_password_required': 'oldPassword is required',
@@ -78,6 +81,11 @@ const en = {
   'validation.invalid_email': 'Invalid email address',
   'validation.name_characters': 'name may only contain letters, numbers and spaces',
   'validation.profile_fields_required': 'At least one of name, bio or avatar is required',
+  'validation.key_name_required': 'name is required',
+  'validation.key_name_length': 'name must be 1-100 characters',
+  'validation.invalid_expires_at': 'expiresAt must be a valid ISO-8601 date',
+  'validation.invalid_from_date': 'from must be a YYYY-MM-DD date',
+  'validation.invalid_to_date': 'to must be a YYYY-MM-DD date',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -125,12 +133,20 @@ const es: Catalog = {
   'invoices.creator_not_found': 'No se encontró el perfil del creador',
   'invoices.invalid_period': 'Formato de ID de factura no válido. Se esperaba AAAA-MM.',
   'invoices.not_found_for_period': 'No se encontró una factura para este periodo',
+  'developers.key_not_found': 'No se encontró la clave de API',
+  'developers.usage_invalid_range': 'from y to deben ser fechas válidas YYYY-MM-DD y from debe ser anterior o igual a to',
+  'developers.usage_range_too_long': 'El rango solicitado no puede superar {max} días',
   'validation.old_password_required': 'oldPassword es obligatorio',
   'validation.confirm_password_required': 'confirmPassword es obligatorio',
   'validation.refresh_token_required': 'refreshToken es obligatorio',
   'validation.invalid_email': 'Correo electrónico no válido',
   'validation.name_characters': 'name solo puede contener letras, números y espacios',
   'validation.profile_fields_required': 'Se requiere al menos uno de: name, bio o avatar',
+  'validation.key_name_required': 'name es obligatorio',
+  'validation.key_name_length': 'name debe tener entre 1 y 100 caracteres',
+  'validation.invalid_expires_at': 'expiresAt debe ser una fecha ISO-8601 válida',
+  'validation.invalid_from_date': 'from debe ser una fecha YYYY-MM-DD',
+  'validation.invalid_to_date': 'to debe ser una fecha YYYY-MM-DD',
 };
 
 const fr: Catalog = {
@@ -174,12 +190,20 @@ const fr: Catalog = {
   'invoices.creator_not_found': 'Profil de créateur introuvable',
   'invoices.invalid_period': "Format d'identifiant de facture invalide. Format attendu : AAAA-MM.",
   'invoices.not_found_for_period': 'Aucune facture trouvée pour cette période',
+  'developers.key_not_found': 'Clé API introuvable',
+  'developers.usage_invalid_range': 'from et to doivent être des dates YYYY-MM-DD valides, from devant précéder to',
+  'developers.usage_range_too_long': 'La période demandée ne peut pas dépasser {max} jours',
   'validation.old_password_required': 'oldPassword est obligatoire',
   'validation.confirm_password_required': 'confirmPassword est obligatoire',
   'validation.refresh_token_required': 'refreshToken est obligatoire',
   'validation.invalid_email': 'Adresse e-mail invalide',
   'validation.name_characters': 'name ne peut contenir que des lettres, des chiffres et des espaces',
   'validation.profile_fields_required': 'Au moins un champ parmi name, bio ou avatar est requis',
+  'validation.key_name_required': 'name est obligatoire',
+  'validation.key_name_length': 'name doit comporter entre 1 et 100 caractères',
+  'validation.invalid_expires_at': 'expiresAt doit être une date ISO-8601 valide',
+  'validation.invalid_from_date': 'from doit être une date YYYY-MM-DD',
+  'validation.invalid_to_date': 'to doit être une date YYYY-MM-DD',
 };
 
 const pt: Catalog = {
@@ -223,12 +247,20 @@ const pt: Catalog = {
   'invoices.creator_not_found': 'Perfil do criador não encontrado',
   'invoices.invalid_period': 'Formato de ID de fatura inválido. Esperado AAAA-MM.',
   'invoices.not_found_for_period': 'Nenhuma fatura encontrada para este período',
+  'developers.key_not_found': 'Chave de API não encontrada',
+  'developers.usage_invalid_range': 'from e to devem ser datas YYYY-MM-DD válidas, com from anterior ou igual a to',
+  'developers.usage_range_too_long': 'O intervalo solicitado não pode exceder {max} dias',
   'validation.old_password_required': 'oldPassword é obrigatório',
   'validation.confirm_password_required': 'confirmPassword é obrigatório',
   'validation.refresh_token_required': 'refreshToken é obrigatório',
   'validation.invalid_email': 'Endereço de e-mail inválido',
   'validation.name_characters': 'name só pode conter letras, números e espaços',
   'validation.profile_fields_required': 'Pelo menos um de name, bio ou avatar é obrigatório',
+  'validation.key_name_required': 'name é obrigatório',
+  'validation.key_name_length': 'name deve ter entre 1 e 100 caracteres',
+  'validation.invalid_expires_at': 'expiresAt deve ser uma data ISO-8601 válida',
+  'validation.invalid_from_date': 'from deve ser uma data YYYY-MM-DD',
+  'validation.invalid_to_date': 'to deve ser uma data YYYY-MM-DD',
 };
 
 const de: Catalog = {
@@ -272,12 +304,20 @@ const de: Catalog = {
   'invoices.creator_not_found': 'Erstellerprofil nicht gefunden',
   'invoices.invalid_period': 'Ungültiges Rechnungs-ID-Format. Erwartet wird JJJJ-MM.',
   'invoices.not_found_for_period': 'Für diesen Zeitraum wurde keine Rechnung gefunden',
+  'developers.key_not_found': 'API-Schlüssel nicht gefunden',
+  'developers.usage_invalid_range': 'from und to müssen gültige Daten im Format JJJJ-MM-TT sein, wobei from vor oder gleich to liegen muss',
+  'developers.usage_range_too_long': 'Der angeforderte Zeitraum darf {max} Tage nicht überschreiten',
   'validation.old_password_required': 'oldPassword ist erforderlich',
   'validation.confirm_password_required': 'confirmPassword ist erforderlich',
   'validation.refresh_token_required': 'refreshToken ist erforderlich',
   'validation.invalid_email': 'Ungültige E-Mail-Adresse',
   'validation.name_characters': 'name darf nur Buchstaben, Zahlen und Leerzeichen enthalten',
   'validation.profile_fields_required': 'Mindestens eines der Felder name, bio oder avatar ist erforderlich',
+  'validation.key_name_required': 'name ist erforderlich',
+  'validation.key_name_length': 'name muss 1 bis 100 Zeichen lang sein',
+  'validation.invalid_expires_at': 'expiresAt muss ein gültiges ISO-8601-Datum sein',
+  'validation.invalid_from_date': 'from muss ein Datum im Format JJJJ-MM-TT sein',
+  'validation.invalid_to_date': 'to muss ein Datum im Format JJJJ-MM-TT sein',
 };
 
 const ja: Catalog = {
@@ -321,12 +361,20 @@ const ja: Catalog = {
   'invoices.creator_not_found': 'クリエイターのプロフィールが見つかりません',
   'invoices.invalid_period': '請求書IDの形式が無効です。YYYY-MM が期待されます。',
   'invoices.not_found_for_period': 'この期間の請求書は見つかりません',
+  'developers.key_not_found': 'APIキーが見つかりません',
+  'developers.usage_invalid_range': 'from と to は有効な YYYY-MM-DD 形式の日付で、from は to 以前である必要があります',
+  'developers.usage_range_too_long': '要求された期間は {max} 日を超えることはできません',
   'validation.old_password_required': 'oldPassword は必須です',
   'validation.confirm_password_required': 'confirmPassword は必須です',
   'validation.refresh_token_required': 'refreshToken は必須です',
   'validation.invalid_email': '無効なメールアドレスです',
   'validation.name_characters': 'name は英数字とスペースのみ使用できます',
   'validation.profile_fields_required': 'name、bio、avatar のうち少なくとも1つが必要です',
+  'validation.key_name_required': 'name は必須です',
+  'validation.key_name_length': 'name は1〜100文字である必要があります',
+  'validation.invalid_expires_at': 'expiresAt は有効な ISO-8601 形式の日付である必要があります',
+  'validation.invalid_from_date': 'from は YYYY-MM-DD 形式の日付である必要があります',
+  'validation.invalid_to_date': 'to は YYYY-MM-DD 形式の日付である必要があります',
 };
 
 const CATALOGS: Record<Locale, Catalog> = { en, es, fr, pt, de, ja };
@@ -366,6 +414,11 @@ const VALIDATION_MESSAGE_KEYS: Record<string, MessageKey> = {
   'Invalid email address': 'validation.invalid_email',
   'name may only contain letters, numbers and spaces': 'validation.name_characters',
   'At least one of name, bio or avatar is required': 'validation.profile_fields_required',
+  'name is required': 'validation.key_name_required',
+  'name must be 1-100 characters': 'validation.key_name_length',
+  'expiresAt must be a valid ISO-8601 date': 'validation.invalid_expires_at',
+  'from must be a YYYY-MM-DD date': 'validation.invalid_from_date',
+  'to must be a YYYY-MM-DD date': 'validation.invalid_to_date',
 };
 
 export function translateValidationMessage(locale: Locale, message: string): string {
