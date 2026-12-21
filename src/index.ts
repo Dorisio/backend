@@ -15,6 +15,7 @@ import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
 import { tipsRoutes } from './routes/tips';
 import { meRoutes } from './routes/me';
+import { paymentRoutes } from './routes/payments';
 import { creatorRegistrationRoutes } from './routes/creators-register';
 import { authRoutes } from './routes/auth';
 import { settingsRoutes } from './routes/settings';
@@ -90,6 +91,7 @@ app.register(teamRoutes(createAuditedPrismaClient()));
 app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
 app.register(authRoutes(createAuditedPrismaClient()));
 app.register(settingsRoutes(createAuditedPrismaClient()));
+app.register(paymentRoutes(prisma));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 
