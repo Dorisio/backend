@@ -141,6 +141,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
           assetCode: asset.code,
           assetIssuer: asset.issuer ?? null,
           assetDecimals: asset.decimals,
+          requestId: request.id,
         });
       } catch (error) {
         // The tip row exists, but without a queued job it would sit pending

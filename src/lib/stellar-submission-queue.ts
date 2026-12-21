@@ -17,6 +17,8 @@ export interface StellarSubmissionJobData {
   assetCode: string;
   assetIssuer: string | null;
   assetDecimals: number;
+  /** Correlation id of the request that created the tip, for log tracing. */
+  requestId?: string;
 }
 
 /** Attempts per submission job before the tip is marked failed. */
