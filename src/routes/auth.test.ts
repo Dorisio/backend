@@ -116,6 +116,7 @@ async function seedUser(db: any, password = STRONG) {
     email: 'seed@example.com',
     password: await hashPassword(password),
     authVersion: 0,
+    language: 'en',
   };
   db.users.push(user);
   return user;
@@ -435,6 +436,121 @@ describe('auth routes', () => {
         payload: { oldPassword: STRONG, newPassword: NEW_STRONG, confirmPassword: NEW_STRONG },
       });
       expect(res.statusCode).toBe(401);
+    });
+
+    it('localizes the 401 message from the Accept-Language header', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/settings/password',
+        headers: { 'accept-language': 'fr-FR,fr;q=0.9' },
+        payload: { oldPassword: STRONG, newPassword: NEW_STRONG, confirmPassword: NEW_STRONG },
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error.message).toBe('Authentification requise');
+      expect(res.json().error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('localizes domain messages from the stored user preference', async () => {
+      const user = await seedUser(ctx.db);
+      Object.assign(user, { language: 'es' });
+      const { accessToken } = await issueSession(ctx.prisma, user);
+      const res = await change(accessToken, {
+        oldPassword: 'WrongPassword123',
+        newPassword: NEW_STRONG,
+        confirmPassword: NEW_STRONG,
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.message).toBe('La contraseña actual es incorrecta');
+    });
+  });
+
+  describe('language preference', () => {
+    it('stores a supported language, audits it, and reports it back', async () => {
+      const user = await seedUser(ctx.db);
+      const { accessToken } = await issueSession(ctx.prisma, user);
+
+      const before = await app.inject({
+        method: 'GET',
+        url: '/api/v1/settings/language',
+        headers: bearer(accessToken),
+      });
+      expect(before.statusCode).toBe(200);
+      const beforeBody = before.json().data;
+      expect(beforeBody.language).toBe('en');
+      expect(beforeBody.supportedLocales).toContain('ja');
+
+      const update = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/settings/language',
+        headers: bearer(accessToken),
+        payload: { language: 'ja' },
+      });
+      expect(update.statusCode).toBe(200);
+      expect(update.json().data.language).toBe('ja');
+      expect(ctx.db.users[0].language).toBe('ja');
+      expect(ctx.db.auditLogs).toContainEqual(
+        expect.objectContaining({ action: 'user.language_change', userId: user.id })
+      );
+
+      const after = await app.inject({
+        method: 'GET',
+        url: '/api/v1/settings/language',
+        headers: bearer(accessToken),
+      });
+      expect(after.json().data.language).toBe('ja');
+    });
+
+    it('rejects an unsupported language with a localized message', async () => {
+      const user = await seedUser(ctx.db);
+      Object.assign(user, { language: 'de' });
+      const { accessToken } = await issueSession(ctx.prisma, user);
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/settings/language',
+        headers: bearer(accessToken),
+        payload: { language: 'klingon' },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.message).toBe('Die Anfragedaten sind ungültig');
+      expect(ctx.db.users[0].language).toBe('de');
+    });
+
+    it('requires authentication to read or change the preference', async () => {
+      const get = await app.inject({ method: 'GET', url: '/api/v1/settings/language' });
+      const patch = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/settings/language',
+        payload: { language: 'fr' },
+      });
+      expect(get.statusCode).toBe(401);
+      expect(patch.statusCode).toBe(401);
+    });
+  });
+
+  describe('registration language', () => {
+    it('accepts an optional language and persists it on the user', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: { email: 'lang@example.com', password: STRONG, language: 'de' },
+      });
+      expect(res.statusCode).toBe(201);
+      expect(ctx.db.users[0].language).toBe('de');
+    });
+
+    it('localizes the duplicate email conflict from the Accept-Language header', async () => {
+      const payload = { email: 'dup-lang@example.com', password: STRONG };
+      await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload });
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        headers: { 'accept-language': 'de-DE' },
+        payload,
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.message).toBe(
+        'Diese E-Mail-Adresse ist bereits registriert'
+      );
     });
   });
 });

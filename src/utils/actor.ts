@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { formatError } from '../types/response';
 import { ErrorCodes } from './errors';
 import { UserRole, isAdmin } from './roles';
+import { requestLocale, translate } from '../i18n';
 
 /**
  * The authenticated caller of a request.
@@ -16,6 +17,8 @@ import { UserRole, isAdmin } from './roles';
 export interface Actor {
   id: string;
   role: string;
+  /** The user's stored language preference, when set. */
+  language?: string;
 }
 
 export const ACTOR_HEADER = 'x-user-id';
@@ -38,15 +41,22 @@ export async function resolveActor(
 ): Promise<Actor | null> {
   const userId = requestedUserId(request);
   if (!userId) {
-    reply.status(401).send(formatError('Authentication is required', ErrorCodes.UNAUTHORIZED));
+    reply.status(401).send(
+      formatError(translate(requestLocale(request), ErrorCodes.UNAUTHORIZED), ErrorCodes.UNAUTHORIZED)
+    );
     return null;
   }
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true, language: true },
+  });
   if (!user) {
-    reply.status(401).send(formatError('Authentication is required', ErrorCodes.UNAUTHORIZED));
+    reply.status(401).send(
+      formatError(translate(requestLocale(request), ErrorCodes.UNAUTHORIZED), ErrorCodes.UNAUTHORIZED)
+    );
     return null;
   }
-  return { id: user.id, role: user.role };
+  return { id: user.id, role: user.role, language: user.language };
 }
 
 /** Resolves the caller and requires the admin role; sends 401/403 and returns `null` otherwise. */
@@ -58,9 +68,14 @@ export async function requireAdmin(
   const actor = await resolveActor(prisma, request, reply);
   if (!actor) return null;
   if (!isAdmin(actor.role)) {
-    reply
-      .status(403)
-      .send(formatError(`This action requires the ${UserRole.ADMIN} role`, ErrorCodes.FORBIDDEN));
+    reply.status(403).send(
+      formatError(
+        translate(requestLocale(request, actor.language), 'admin.role_required', {
+          role: UserRole.ADMIN,
+        }),
+        ErrorCodes.FORBIDDEN
+      )
+    );
     return null;
   }
   return actor;

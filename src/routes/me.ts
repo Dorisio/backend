@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { resolveActor } from '../utils/actor';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
+import { requestLocale, translate, translateValidationMessage } from '../i18n';
 
 type MePrisma = Pick<PrismaClient, 'user' | 'auditLog' | '$transaction'>;
 
@@ -33,6 +34,7 @@ export const profileSelect = {
   name: true,
   bio: true,
   avatar: true,
+  language: true,
   createdAt: true,
 } as const;
 
@@ -45,9 +47,12 @@ export function meRoutes(prisma: MePrisma) {
 
       const user = await prisma.user.findUnique({ where: { id: actor.id }, select: profileSelect });
       if (!user) {
-        return reply
-          .status(401)
-          .send(formatError('Authentication is required', ErrorCodes.UNAUTHORIZED));
+        return reply.status(401).send(
+          formatError(
+            translate(requestLocale(request, actor.language), ErrorCodes.UNAUTHORIZED),
+            ErrorCodes.UNAUTHORIZED
+          )
+        );
       }
       return reply.send(formatSuccess(user));
     });
@@ -58,11 +63,12 @@ export function meRoutes(prisma: MePrisma) {
 
       const parsed = UpdateProfileSchema.safeParse(request.body ?? {});
       if (!parsed.success) {
+        const locale = requestLocale(request, actor.language);
         return reply.status(400).send(
-          formatError('Invalid profile update', ErrorCodes.VALIDATION_ERROR, {
+          formatError(translate(locale, 'me.invalid_profile_update'), ErrorCodes.VALIDATION_ERROR, {
             issues: parsed.error.issues.map((issue) => ({
               path: issue.path.join('.'),
-              message: issue.message,
+              message: translateValidationMessage(locale, issue.message),
             })),
           })
         );

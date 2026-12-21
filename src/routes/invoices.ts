@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { resolveActor } from '../utils/actor';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
+import { requestLocale, translate } from '../i18n';
 import {
   formatInvoiceNumber,
   generateInvoicePdf,
@@ -22,6 +23,7 @@ export function invoiceRoutes(prisma: PrismaClient): FastifyPluginAsync {
     }>('/api/creators/me/invoices', async (request, reply) => {
       const actor = await resolveActor(prisma, request, reply);
       if (!actor) return;
+      const locale = requestLocale(request, actor.language);
 
       const creator = await prisma.creator.findFirst({
         where: { userId: actor.id },
@@ -29,7 +31,9 @@ export function invoiceRoutes(prisma: PrismaClient): FastifyPluginAsync {
       });
 
       if (!creator) {
-        return reply.status(404).send(formatError('Creator profile not found', ErrorCodes.NOT_FOUND));
+        return reply
+          .status(404)
+          .send(formatError(translate(locale, 'invoices.creator_not_found'), ErrorCodes.NOT_FOUND));
       }
 
       let prefix: string | undefined;
@@ -61,11 +65,17 @@ export function invoiceRoutes(prisma: PrismaClient): FastifyPluginAsync {
     }>('/api/creators/me/invoices/:id', async (request, reply) => {
       const actor = await resolveActor(prisma, request, reply);
       if (!actor) return;
+      const locale = requestLocale(request, actor.language);
 
       if (!parseInvoicePeriod(request.params.id)) {
         return reply
           .status(400)
-          .send(formatError('Invalid invoice ID format. Expected YYYY-MM.', ErrorCodes.VALIDATION_ERROR));
+          .send(
+            formatError(
+              translate(locale, 'invoices.invalid_period'),
+              ErrorCodes.VALIDATION_ERROR
+            )
+          );
       }
 
       try {
@@ -90,7 +100,14 @@ export function invoiceRoutes(prisma: PrismaClient): FastifyPluginAsync {
       });
 
       if (!creator) {
-        return reply.status(404).send(formatError('Creator profile not found', ErrorCodes.NOT_FOUND));
+        return reply
+          .status(404)
+          .send(
+            formatError(
+              translate(locale, 'invoices.creator_not_found'),
+              ErrorCodes.NOT_FOUND
+            )
+          );
       }
 
       const invoice = await getCreatorInvoice(
@@ -111,7 +128,12 @@ export function invoiceRoutes(prisma: PrismaClient): FastifyPluginAsync {
       if (!invoice) {
         return reply
           .status(404)
-          .send(formatError('Invoice not found for this period', ErrorCodes.NOT_FOUND));
+          .send(
+            formatError(
+              translate(locale, 'invoices.not_found_for_period'),
+              ErrorCodes.NOT_FOUND
+            )
+          );
       }
 
       const pdfBuffer = await generateInvoicePdf(invoice);
