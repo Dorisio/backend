@@ -67,6 +67,18 @@ function createPrisma() {
     },
   };
 
+  // Like Prisma's array form: all writes succeed or none are kept.
+  prisma.$transaction = async (operations: Promise<unknown>[]) => {
+    const results = await Promise.allSettled(operations);
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    const written = results.map((r) => (r.status === 'fulfilled' ? r.value : undefined));
+    if (failed) {
+      db.tips = db.tips.filter((tip) => !written.includes(tip));
+      throw failed.reason;
+    }
+    return written;
+  };
+
   return { db, prisma };
 }
 
@@ -273,5 +285,91 @@ describe('POST /api/v1/tips', () => {
     expect(ctx.db.tips).toHaveLength(1);
     expect(ctx.db.tips[0].status).toBe('failed');
     await app.close();
+  });
+});
+
+describe('POST /api/v1/tips/batch', () => {
+  let ctx: ReturnType<typeof createPrisma>;
+  let enqueue: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    ctx = createPrisma();
+    enqueue = vi.fn().mockResolvedValue(undefined);
+  });
+
+  async function post(tips: unknown, headers: Record<string, string> = { 'x-user-id': 'fan_1' }) {
+    const app = await buildApp(ctx.prisma, enqueue, true);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tips/batch',
+      headers,
+      payload: { tips },
+    });
+    await app.close();
+    return res;
+  }
+
+  it('creates and queues 50 tips', async () => {
+    const res = await post(Array.from({ length: 50 }, () => validBody));
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.tips).toHaveLength(50);
+    expect(res.json().data.queueFailures).toEqual([]);
+    expect(ctx.db.tips).toHaveLength(50);
+    expect(enqueue).toHaveBeenCalledTimes(50);
+  });
+
+  it('requires an authenticated caller', async () => {
+    const res = await post([validBody], {});
+    expect(res.statusCode).toBe(401);
+    expect(ctx.db.tips).toHaveLength(0);
+  });
+
+  it('accepts 1 to 100 tips only', async () => {
+    expect((await post([])).statusCode).toBe(400);
+    expect((await post(Array.from({ length: 101 }, () => validBody))).statusCode).toBe(400);
+    expect(ctx.db.tips).toHaveLength(0);
+  });
+
+  it('creates nothing and reports each invalid entry', async () => {
+    const res = await post([
+      validBody,
+      { ...validBody, amount: -1 },
+      { ...validBody, creatorId: 'creator_missing' },
+      { ...validBody, assetCode: 'NOPE' },
+    ]);
+    expect(res.statusCode).toBe(400);
+    const body = JSON.stringify(res.json());
+    expect(body).toContain('Creator not found');
+    expect(body).toContain('Asset is not supported');
+    expect(body).toContain('amount');
+    expect(ctx.db.tips).toHaveLength(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('rejects a repeated or already used idempotency key without creating anything', async () => {
+    const keyed = { ...validBody, idempotencyKey: 'k1' };
+    expect((await post([keyed, keyed])).statusCode).toBe(400);
+    expect((await post([keyed])).statusCode).toBe(201);
+    const reused = await post([validBody, keyed]);
+    expect(reused.statusCode).toBe(409);
+    expect(ctx.db.tips).toHaveLength(1);
+  });
+
+  it('is not replayed as a single tip by the idempotency header', async () => {
+    ctx.db.tips.push({ id: 'old', idempotencyKey: 'header-key' });
+    const res = await post([validBody], { 'x-user-id': 'fan_1', 'x-idempotency-key': 'header-key' });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.tips).toHaveLength(1);
+  });
+
+  it('marks tips that cannot be queued as failed', async () => {
+    enqueue.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('redis down'));
+    const partial = await post([validBody, validBody]);
+    expect(partial.statusCode).toBe(201);
+    expect(partial.json().data.queueFailures).toEqual([{ index: 1, tipId: 'tip_2' }]);
+    expect(ctx.db.tips.map((t) => t.status)).toEqual(['pending', 'failed']);
+
+    enqueue.mockRejectedValue(new Error('redis down'));
+    expect((await post([validBody])).statusCode).toBe(503);
   });
 });
