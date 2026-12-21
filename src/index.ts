@@ -4,7 +4,8 @@ import { config } from './config/env';
 import { graphqlPlugin } from './graphql';
 import { logger } from './utils/logger';
 import { getPoolHealthStatus } from './db/connection';
-import { getRequestBodyLimitBytes, registerBodyLimitErrorHandler } from './lib/body-limit';
+import { getRequestBodyLimitBytes } from './lib/body-limit';
+import { registerErrorHandler } from './lib/error-handler';
 import { corsPlugin } from './lib/cors';
 import { creatorDiscoveryRoutes } from './routes/creators-discover';
 import { webhookRoutes } from './routes/webhooks-incoming';
@@ -39,7 +40,7 @@ const app = Fastify({
   bodyLimit: getRequestBodyLimitBytes(),
 });
 
-registerBodyLimitErrorHandler(app);
+registerErrorHandler(app);
 app.register(corsPlugin);
 
 // Health check route
