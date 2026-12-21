@@ -176,3 +176,26 @@ Invalid pagination parameters return standard error payloads:
   "timestamp": "2026-06-15T12:00:00.000Z"
 }
 ```
+
+---
+
+## 8. Keyset Query Helpers
+
+`createKeysetQuery` and `getCursorFromItem` in `src/utils/pagination.ts` apply
+keyset pagination to a Prisma query. The default order is
+`createdAt DESC, id DESC`; `id` breaks ties between equal timestamps.
+
+```ts
+const page = createKeysetQuery({ where }, request.query.cursor);
+const rows = await prisma.dispute.findMany({ ...page, take: limit + 1 });
+
+const items = rows.slice(0, limit);
+const nextCursor =
+  rows.length > limit ? getCursorFromItem(items[items.length - 1]!) : null;
+```
+
+- A malformed cursor throws `ValidationError`.
+- A different order can be passed to both helpers. Its last field must be unique
+  and no field may be nullable.
+- `GET /api/v1/admin/disputes` uses these helpers: pass `nextCursor` back as
+  `cursor`. `offset` is still accepted, but not together with `cursor`.

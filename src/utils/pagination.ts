@@ -414,3 +414,79 @@ export function paginateArrayWithCursor<T extends { id: string }>(
     options.getValues
   );
 }
+
+/**
+ * Keyset pagination.
+ *
+ * Rows are ordered by a list of fields whose last entry is unique (`id`), and
+ * the next page is "everything after the last row seen", so the cost does not
+ * grow with the page number and inserts do not shift rows between pages.
+ * The fields must not be nullable.
+ */
+export interface KeysetField {
+  field: string;
+  direction: SortDirection;
+  /** How the value is restored from the cursor. Default "string". */
+  type?: 'string' | 'number' | 'date';
+}
+
+/** Newest first, with `id` breaking ties between equal timestamps. */
+export const DEFAULT_KEYSET_ORDER: KeysetField[] = [
+  { field: 'createdAt', direction: 'desc', type: 'date' },
+  { field: 'id', direction: 'desc' },
+];
+
+/** Encodes the position of `item` as an opaque cursor. */
+export function getCursorFromItem<T extends { id: string }>(
+  item: T,
+  orderBy: KeysetField[] = DEFAULT_KEYSET_ORDER
+): string {
+  const values: Record<string, string | number> = {};
+  for (const { field } of orderBy) {
+    if (field === 'id') continue;
+    const value = (item as Record<string, unknown>)[field];
+    if (value instanceof Date) values[field] = value.toISOString();
+    else if (typeof value === 'string' || typeof value === 'number') values[field] = value;
+    else throw new ValidationError(`Cannot paginate on field "${field}"`);
+  }
+  return encodeCursor({ id: item.id, values });
+}
+
+/** Cursors come from clients, so every value is checked before it reaches a query. */
+function cursorValue(cursor: CursorPayload, { field, type = 'string' }: KeysetField) {
+  const raw: unknown = field === 'id' ? cursor.id : cursor.values?.[field];
+  if (type === 'number' && typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (type === 'string' && typeof raw === 'string') return raw;
+  if (type === 'date' && typeof raw === 'string') {
+    const date = new Date(raw);
+    if (!Number.isNaN(date.getTime())) return date;
+  }
+  throw new ValidationError('Invalid pagination cursor');
+}
+
+/**
+ * Adds keyset ordering, and the "after the cursor" filter when a cursor is
+ * given, to a Prisma `findMany` query. An existing `where` is kept.
+ */
+export function createKeysetQuery<Q extends { where?: object }>(
+  query: Q,
+  lastCursor?: string,
+  orderBy: KeysetField[] = DEFAULT_KEYSET_ORDER
+) {
+  const prismaOrder = orderBy.map(({ field, direction }) => ({ [field]: direction }));
+  if (!lastCursor) return { ...query, orderBy: prismaOrder };
+
+  const cursor = decodeCursor(lastCursor);
+  const values = orderBy.map((entry) => cursorValue(cursor, entry));
+  // (a, b) after (x, y) means: a past x, or a equal to x and b past y.
+  const after = orderBy.map(({ field, direction }, i) => ({
+    ...Object.fromEntries(orderBy.slice(0, i).map((prev, j) => [prev.field, values[j]])),
+    [field]: { [direction === 'asc' ? 'gt' : 'lt']: values[i] },
+  }));
+
+  return {
+    ...query,
+    where: { AND: [query.where ?? {}, { OR: after }] },
+    orderBy: prismaOrder,
+  };
+}
