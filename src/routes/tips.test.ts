@@ -225,6 +225,7 @@ describe('POST /api/v1/tips', () => {
       assetCode: 'USDC',
       assetIssuer: 'GISSUER',
       assetDecimals: 7,
+      requestId: expect.any(String),
     });
     await app.close();
   });
