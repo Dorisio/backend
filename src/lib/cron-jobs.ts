@@ -12,6 +12,7 @@ import { cleanupTipMedia } from './tip-media-cleanup';
 import { cleanupVerificationDocuments } from './verification-document-cleanup';
 import { expireVerificationRequests } from './verification-request-expiry';
 import { cleanupAuditLog } from './retention-cleanup';
+import { refreshAnalyticsViews } from './analytics-views';
 
 export interface CronJob {
   name: string;
@@ -179,6 +180,15 @@ export async function initializeCronJobs(prisma: PrismaClient): Promise<CronJobS
     schedule: '0 3 * * *',
     handler: async () => {
       await cleanupAuditLog(prisma);
+    },
+  });
+
+  // Every 15 minutes: refresh analytics materialized views concurrently
+  scheduler.schedule({
+    name: 'analytics-views-refresh',
+    schedule: '*/15 * * * *',
+    handler: async () => {
+      await refreshAnalyticsViews(prisma);
     },
   });
 
