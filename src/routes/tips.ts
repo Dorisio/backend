@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
+import { Horizon } from '@stellar/stellar-sdk';
 import { z } from 'zod';
+import { config } from '../config/env';
 import { resolveActor } from '../utils/actor';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
@@ -9,6 +11,8 @@ import {
   enqueueStellarSubmission,
   type StellarSubmissionJobData,
 } from '../lib/stellar-submission-queue';
+import { estimateStellarTransactionFee } from '../lib/stellar/transactions';
+import { TransactionService } from '../services/transaction.service';
 
 type TipsPrisma = Pick<
   PrismaClient,
@@ -20,6 +24,10 @@ export interface TipsRouteDeps {
   enqueue?: (data: StellarSubmissionJobData) => Promise<void>;
   /** Most tips accepted by one batch request. */
   maxBatchSize?: number;
+  /** Injectable for tests and alternate Stellar endpoints. */
+  feeEstimator?: () => Promise<number>;
+  /** Injectable transaction wrapper. */
+  transactions?: TransactionService;
 }
 
 /** Largest single tip accepted, in units of the asset. */
@@ -36,6 +44,17 @@ export const CreateTipSchema = z.object({
 });
 
 export type CreateTipInput = z.infer<typeof CreateTipSchema>;
+
+async function defaultFeeEstimator(): Promise<number> {
+  const horizon = new Horizon.Server(config.STELLAR_HORIZON_URL, {
+    allowHttp: config.STELLAR_NETWORK === 'standalone',
+  });
+  return estimateStellarTransactionFee(horizon);
+}
+
+function withFee<T extends { amount: number }>(tip: T, fee: number) {
+  return { ...tip, fee, totalAmount: tip.amount + fee };
+}
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -92,6 +111,8 @@ async function checkRecipient(prisma: TipsPrisma, creatorId: string, assetCode: 
 export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
   const enqueue = deps.enqueue ?? enqueueStellarSubmission;
   const maxBatchSize = deps.maxBatchSize ?? MAX_TIP_BATCH_SIZE;
+  const feeEstimator = deps.feeEstimator ?? defaultFeeEstimator;
+  const transactions = deps.transactions ?? new TransactionService(prisma);
   const BatchSchema = z.object({ tips: z.array(z.unknown()).min(1).max(maxBatchSize) });
 
   return async (app: FastifyInstance) => {
@@ -120,26 +141,34 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
       }
       const { creator, asset } = recipient;
 
+      let fee: number;
+      try {
+        fee = await feeEstimator();
+      } catch (error) {
+        logger.error({ error }, 'Stellar transaction fee could not be estimated');
+        return reply
+          .status(503)
+          .send(formatError('Stellar fee estimate unavailable', ErrorCodes.SERVICE_UNAVAILABLE));
+      }
+
       let tip;
       try {
-        tip = await prisma.tip.create({
-          data: {
-            fromUserId: actor.id,
-            creatorId: creator.id,
-            amount,
-            assetCode: asset.code,
-            assetId: asset.id,
-            assetIssuer: asset.issuer ?? null,
-            assetDecimals: asset.decimals,
-            message: message ?? null,
-            status: 'pending',
-            ...(idempotencyKey ? { idempotencyKey } : {}),
-          },
+        tip = await transactions.createTip({
+          fromUserId: actor.id,
+          creatorId: creator.id,
+          amount,
+          assetCode: asset.code,
+          assetId: asset.id,
+          assetIssuer: asset.issuer ?? null,
+          assetDecimals: asset.decimals,
+          message: message ?? null,
+          status: 'pending',
+          ...(idempotencyKey ? { idempotencyKey } : {}),
         });
       } catch (error) {
         if (idempotencyKey && isUniqueViolation(error)) {
           const existing = await prisma.tip.findUnique({ where: { idempotencyKey } });
-          if (existing) return reply.status(200).send(formatSuccess(existing));
+          if (existing) return reply.status(200).send(formatSuccess(withFee(existing, fee)));
         }
         throw error;
       }
@@ -160,7 +189,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
         // forever. Mark it failed so it is not mistaken for money in flight.
         logger.error({ tipId: tip.id }, 'Stellar submission could not be queued');
         try {
-          await prisma.tip.update({ where: { id: tip.id }, data: { status: 'failed' } });
+          await transactions.markTipFailed(tip.id);
         } catch {
           // Keep the original error visible to the caller.
         }
@@ -172,7 +201,46 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
         );
       }
 
-      return reply.status(201).send(formatSuccess(tip));
+      return reply.status(201).send(formatSuccess(withFee(tip, fee)));
+    });
+
+    app.post('/api/v1/tips/preview', async (request, reply) => {
+      const actor = await resolveActor(prisma, request, reply);
+      if (!actor) return;
+
+      const parsed = CreateTipSchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.status(400).send(
+          formatError('Invalid tip preview request', ErrorCodes.VALIDATION_ERROR)
+        );
+      }
+      const recipient = await checkRecipient(
+        prisma,
+        parsed.data.creatorId,
+        parsed.data.assetCode
+      );
+      if ('error' in recipient) {
+        const { status, message, code } = recipient.error;
+        return reply.status(status).send(formatError(message, code));
+      }
+
+      let fee: number;
+      try {
+        fee = await feeEstimator();
+      } catch (error) {
+        logger.error({ error }, 'Stellar transaction fee could not be estimated');
+        return reply
+          .status(503)
+          .send(formatError('Stellar fee estimate unavailable', ErrorCodes.SERVICE_UNAVAILABLE));
+      }
+      return reply.send(
+        formatSuccess({
+          amount: parsed.data.amount,
+          assetCode: parsed.data.assetCode,
+          fee,
+          totalAmount: parsed.data.amount + fee,
+        })
+      );
     });
 
     /**
@@ -243,25 +311,31 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
         );
       }
 
+      let fee: number;
+      try {
+        fee = await feeEstimator();
+      } catch (error) {
+        logger.error({ error }, 'Stellar transaction fee could not be estimated');
+        return reply
+          .status(503)
+          .send(formatError('Stellar fee estimate unavailable', ErrorCodes.SERVICE_UNAVAILABLE));
+      }
+
       let tips;
       try {
-        tips = await prisma.$transaction(
-          accepted.map(({ input, creator, asset }) =>
-            prisma.tip.create({
-              data: {
-                fromUserId: actor.id,
-                creatorId: creator.id,
-                amount: input.amount,
-                assetCode: asset.code,
-                assetId: asset.id,
-                assetIssuer: asset.issuer ?? null,
-                assetDecimals: asset.decimals,
-                message: input.message ?? null,
-                status: 'pending',
-                ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
-              },
-            })
-          )
+        tips = await transactions.createTips(
+          accepted.map(({ input, creator, asset }) => ({
+            fromUserId: actor.id,
+            creatorId: creator.id,
+            amount: input.amount,
+            assetCode: asset.code,
+            assetId: asset.id,
+            assetIssuer: asset.issuer ?? null,
+            assetDecimals: asset.decimals,
+            message: input.message ?? null,
+            status: 'pending',
+            ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+          }))
         );
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
@@ -295,7 +369,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
             queueFailures.push({ index, tipId: tip.id });
             tip.status = 'failed';
             try {
-              await prisma.tip.update({ where: { id: tip.id }, data: { status: 'failed' } });
+              await transactions.markTipFailed(tip.id);
             } catch {
               logger.error({ tipId: tip.id }, 'Unqueued tip could not be marked failed');
             }
@@ -305,7 +379,12 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
 
       // 503 only when nothing was queued; otherwise report the partial failure.
       const status = queueFailures.length === tips.length ? 503 : 201;
-      return reply.status(status).send(formatSuccess({ tips, queueFailures }));
+      return reply.status(status).send(
+        formatSuccess({
+          tips: tips.map((tip) => withFee(tip, fee)),
+          queueFailures,
+        })
+      );
     });
   };
 }

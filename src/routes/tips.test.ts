@@ -85,7 +85,12 @@ function createPrisma() {
 async function buildApp(prisma: any, enqueue: any, withIdempotencyHook = false) {
   const app = Fastify();
   if (withIdempotencyHook) app.addHook('preHandler', idempotencyHook(prisma));
-  await app.register(tipsRoutes(prisma, { enqueue }));
+  await app.register(
+    tipsRoutes(prisma, {
+      enqueue,
+      feeEstimator: async () => 0.00001,
+    })
+  );
   await app.ready();
   return app;
 }
@@ -106,6 +111,27 @@ describe('POST /api/v1/tips', () => {
     const res = await app.inject({ method: 'POST', url: '/api/v1/tips', payload: validBody });
 
     expect(res.statusCode).toBe(401);
+    expect(ctx.db.tips).toHaveLength(0);
+    expect(enqueue).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('previews the fee without creating a tip', async () => {
+    const app = await buildApp(ctx.prisma, enqueue);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tips/preview',
+      headers: { 'x-user-id': 'fan_1' },
+      payload: validBody,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({
+      amount: 25,
+      assetCode: 'USDC',
+      fee: 0.00001,
+      totalAmount: 25.00001,
+    });
     expect(ctx.db.tips).toHaveLength(0);
     expect(enqueue).not.toHaveBeenCalled();
     await app.close();
@@ -222,6 +248,8 @@ describe('POST /api/v1/tips', () => {
       fromUserId: 'fan_1',
       creatorId: 'creator_1',
       amount: 25,
+      fee: 0.00001,
+      totalAmount: 25.00001,
       assetCode: 'USDC',
       assetId: 'asset_usdc',
       assetDecimals: 7,
