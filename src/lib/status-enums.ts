@@ -44,7 +44,12 @@ export const PAYOUT_STATUS_VALUES = [
   'cancelled',
 ] as const;
 
-export const WEBHOOK_EVENT_STATUS_VALUES = ['pending', 'delivered', 'failed'] as const;
+export const WEBHOOK_EVENT_STATUS_VALUES = [
+  'pending',
+  'delivered',
+  'failed',
+  'dead_letter',
+] as const;
 
 export const VERIFICATION_REQUEST_STATUS_VALUES = [
   'submitted',

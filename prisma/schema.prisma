@@ -498,6 +498,7 @@ enum WebhookEventStatus {
   pending
   delivered
   failed
+  dead_letter
 }
 
 model WebhookEvent {
@@ -510,6 +511,7 @@ model WebhookEvent {
   status    WebhookEventStatus @default(pending) // pending, delivered, failed
   attempts  Int     @default(0)
   lastError String?
+  nextRetryAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -523,6 +525,7 @@ model WebhookEvent {
   @@index([webhookId, createdAt(sort: Desc)], map: "idx_webhookEvent_webhook_createdAt")
   // Retry sweeps filter by status and process oldest events first.
   @@index([status, createdAt], map: "idx_webhookEvent_status_createdAt")
+  @@index([status, nextRetryAt, createdAt], map: "idx_webhookEvent_retry")
 }
 
 // A payment processed by an external provider (Stripe et al). Raw card data is

@@ -9,6 +9,11 @@ import {
   createConfirmationWorker,
   scheduleConfirmationPolling,
 } from '../stellar/confirmation-poller';
+import {
+  createWebhookDeliveryQueue,
+  createWebhookDeliveryWorker,
+  scheduleWebhookDelivery,
+} from './webhook-delivery';
 
 const NETWORK_PASSPHRASES = {
   testnet: Networks.TESTNET,
@@ -43,16 +48,24 @@ async function main() {
     config.STELLAR_CONFIRMATION_POLL_INTERVAL_MS
   );
   const confirmationWorker = createConfirmationWorker({ prisma, horizon }, connection);
+  const webhookDeliveryQueue = createWebhookDeliveryQueue(connection);
+  await scheduleWebhookDelivery(webhookDeliveryQueue, 1_000);
+  const webhookDeliveryWorker = createWebhookDeliveryWorker({ prisma }, connection);
 
-  for (const worker of [submissionWorker, confirmationWorker]) {
+  for (const worker of [submissionWorker, confirmationWorker, webhookDeliveryWorker]) {
     worker.on('failed', (job, error) => {
       logger.warn({ queue: worker.name, jobId: job?.id, error: error.message }, 'Job failed');
     });
   }
 
   const shutdown = async () => {
-    await Promise.all([submissionWorker.close(), confirmationWorker.close()]);
+    await Promise.all([
+      submissionWorker.close(),
+      confirmationWorker.close(),
+      webhookDeliveryWorker.close(),
+    ]);
     await confirmationQueue.close();
+    await webhookDeliveryQueue.close();
     await prisma.$disconnect();
     process.exit(0);
   };
