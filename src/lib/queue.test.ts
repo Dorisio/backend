@@ -149,7 +149,7 @@ describe('adminJobRoutes', () => {
     expect(unauth.statusCode).toBe(401);
 
     // Non-admin user
-    prisma.user.findUnique.mockResolvedValue({ id: 'u1', role: 'USER' });
+    prisma.user.findUnique.mockResolvedValue({ id: 'u1', role: 'user' });
     const forbidden = await app.inject({
       method: 'GET',
       url: '/api/admin/jobs/failed',
@@ -158,7 +158,7 @@ describe('adminJobRoutes', () => {
     expect(forbidden.statusCode).toBe(403);
 
     // Admin user
-    prisma.user.findUnique.mockResolvedValue({ id: 'a1', role: 'ADMIN' });
+    prisma.user.findUnique.mockResolvedValue({ id: 'a1', role: 'admin' });
     const ok = await app.inject({
       method: 'GET',
       url: '/api/admin/jobs/failed?limit=10',
