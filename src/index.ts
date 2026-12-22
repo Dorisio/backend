@@ -13,6 +13,7 @@ import { refundRoutes } from './routes/refunds';
 import { emailChangeRoutes } from './routes/email-change';
 import { teamRoutes } from './routes/teams';
 import { creatorOperationsRoutes } from './routes/creator-operations';
+import { adminJobRoutes } from './routes/admin-jobs';
 import { invoiceRoutes } from './routes/invoices';
 import { tipsRoutes } from './routes/tips';
 import {
@@ -82,6 +83,7 @@ app.register(refundRoutes(createAuditedPrismaClient()));
 app.register(emailChangeRoutes(createAuditedPrismaClient()));
 app.register(teamRoutes(createAuditedPrismaClient()));
 app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
+app.register(adminJobRoutes(prisma));
 app.register(invoiceRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
