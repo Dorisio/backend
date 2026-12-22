@@ -6,15 +6,22 @@ import {
   STELLAR_SUBMISSION_MAX_ATTEMPTS,
   stellarBackoffDelayMs,
 } from '../stellar-submission-queue';
+import {
+  TIP_CONFIRMED_EVENT,
+  TransactionService,
+} from '../../services/transaction.service';
 import { isHorizonNotFound } from './horizon-errors';
 
 /** BullMQ queue whose repeatable job sweeps submitted tips for ledger confirmation. */
 export const STELLAR_CONFIRMATION_QUEUE = 'stellar:poll-confirmation';
 export const STELLAR_CONFIRMATION_JOB = 'poll-confirmation';
-export const TIP_CONFIRMED_EVENT = 'tip.confirmed';
+export { TIP_CONFIRMED_EVENT };
 const DEFAULT_BATCH_SIZE = 100;
 
-export type ConfirmationPrisma = Pick<PrismaClient, 'tip' | '$transaction'>;
+export type ConfirmationPrisma = Pick<
+  PrismaClient,
+  'tip' | 'referral' | 'webhook' | 'webhookEvent' | '$transaction'
+>;
 export type ConfirmationHorizon = Pick<Horizon.Server, 'transactions'>;
 
 export interface ConfirmationDeps {
@@ -22,6 +29,7 @@ export interface ConfirmationDeps {
   horizon: ConfirmationHorizon;
   batchSize?: number;
   now?: () => Date;
+  transactions?: TransactionService;
 }
 
 export interface ConfirmationSummary {
@@ -41,60 +49,6 @@ interface SubmittedTip {
   assetIssuer: string | null;
 }
 
-async function confirmTip(
-  prisma: ConfirmationPrisma,
-  tip: SubmittedTip,
-  ledger: number,
-  now: Date
-): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
-    const { count } = await tx.tip.updateMany({
-      where: { id: tip.id, status: 'processing', version: tip.version },
-      data: { status: 'confirmed', version: { increment: 1 } },
-    });
-    if (count === 0) return false;
-
-    await tx.referral.updateMany({
-      where: { refereeId: tip.fromUserId, status: 'pending' },
-      data: { status: 'converted', convertedAt: now },
-    });
-
-    const webhooks = await tx.webhook.findMany({
-      where: { creatorId: tip.creatorId, active: true, events: { has: TIP_CONFIRMED_EVENT } },
-      select: { id: true },
-    });
-    if (webhooks.length > 0) {
-      const payload = JSON.stringify({
-        event: TIP_CONFIRMED_EVENT,
-        tipId: tip.id,
-        creatorId: tip.creatorId,
-        amount: tip.amount,
-        assetCode: tip.assetCode,
-        assetIssuer: tip.assetIssuer,
-        transactionHash: tip.transactionHash,
-        ledger,
-        confirmedAt: now.toISOString(),
-      });
-      await tx.webhookEvent.createMany({
-        data: webhooks.map((webhook) => ({
-          webhookId: webhook.id,
-          eventType: TIP_CONFIRMED_EVENT,
-          payload,
-        })),
-      });
-    }
-    return true;
-  });
-}
-
-async function failTip(prisma: ConfirmationPrisma, tip: SubmittedTip): Promise<boolean> {
-  const { count } = await prisma.tip.updateMany({
-    where: { id: tip.id, status: 'processing', version: tip.version },
-    data: { status: 'failed', version: { increment: 1 } },
-  });
-  return count > 0;
-}
-
 /**
  * Checks every submitted tip (status `processing` with a transaction hash)
  * against Horizon. A successful transaction confirms the tip, converts the
@@ -107,6 +61,7 @@ export async function pollStellarConfirmations(
   deps: ConfirmationDeps
 ): Promise<ConfirmationSummary> {
   const now = deps.now ?? (() => new Date());
+  const transactions = deps.transactions ?? new TransactionService(deps.prisma);
   const tips: SubmittedTip[] = await deps.prisma.tip.findMany({
     where: { status: 'processing', transactionHash: { not: null } },
     orderBy: { updatedAt: 'asc' },
@@ -144,8 +99,9 @@ export async function pollStellarConfirmations(
     }
 
     if (record.successful) {
-      if (await confirmTip(deps.prisma, tip, record.ledger_attr, now())) summary.confirmed += 1;
-    } else if (await failTip(deps.prisma, tip)) {
+      if (await transactions.confirmTip(tip, record.ledger_attr, now()))
+        summary.confirmed += 1;
+    } else if (await transactions.failTip(tip)) {
       summary.failed += 1;
       logger.error(
         { tipId: tip.id, transactionHash: tip.transactionHash, resultXdr: record.result_xdr },

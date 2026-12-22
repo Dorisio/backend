@@ -12,6 +12,7 @@ import { requireAdmin, resolveActor } from '../utils/actor';
 import { logger } from '../utils/logger';
 import { getMediaUploadBodyLimitBytes } from '../lib/body-limit';
 import { validateWhitelistedAsset } from '../lib/stellar/validation';
+import { TransactionService } from '../services/transaction.service';
 
 const execFileAsync = promisify(execFile);
 const MAX_MEDIA_PER_TIP = 4;
@@ -204,10 +205,19 @@ export function creatorProfileRoutes(prisma: Pick<PrismaClient, 'creator' | 'use
 
 type CommercePrisma = Pick<
   PrismaClient,
-  'user' | 'creator' | 'accountFreeze' | 'tip' | 'tipMedia' | 'payout' | 'webhook' | 'stellarAsset'
+  | 'user'
+  | 'creator'
+  | 'accountFreeze'
+  | 'tip'
+  | 'tipMedia'
+  | 'payout'
+  | 'webhook'
+  | 'stellarAsset'
+  | '$transaction'
 >;
 
 export function creatorCommerceRoutes(prisma: CommercePrisma) {
+  const transactions = new TransactionService(prisma);
   return async (app: FastifyInstance) => {
     app.post('/api/v1/tips', async (request, reply) => {
       const actor = await resolveActor(prisma, request, reply);
@@ -297,8 +307,8 @@ export function creatorCommerceRoutes(prisma: CommercePrisma) {
         }
       }
 
-      const tip = await prisma.tip.create({
-        data: {
+      const tip = await transactions.createTipWithMedia(
+        {
           fromUserId: actor.id,
           creatorId: creator.id,
           amount,
@@ -310,14 +320,8 @@ export function creatorCommerceRoutes(prisma: CommercePrisma) {
           status: 'pending',
           idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : null,
         },
-      });
-
-      if (mediaIds.length > 0) {
-        await prisma.tipMedia.updateMany({
-          where: { id: { in: mediaIds }, userId: actor.id, status: 'ready', tipId: null },
-          data: { tipId: tip.id, attachedAt: new Date() },
-        });
-      }
+        mediaIds
+      );
       return reply.status(201).send(formatSuccess({ tip, media }));
     });
 
@@ -341,13 +345,11 @@ export function creatorCommerceRoutes(prisma: CommercePrisma) {
           .status(400)
           .send(formatError('amount and walletAddress are required', ErrorCodes.VALIDATION_ERROR));
       }
-      const payout = await prisma.payout.create({
-        data: {
-          creatorId: creator.id,
-          amount,
-          walletAddress: walletAddress.trim(),
-          status: 'pending',
-        },
+      const payout = await transactions.createPayout({
+        creatorId: creator.id,
+        amount,
+        walletAddress: walletAddress.trim(),
+        status: 'pending',
       });
       return reply.status(201).send(formatSuccess(payout));
     };
@@ -1128,6 +1130,7 @@ type OperationsPrisma = Pick<
   | 'webhook'
   | 'referralTier'
   | 'stellarAsset'
+  | '$transaction'
 > &
   Partial<Pick<PrismaClient, 'mediaQuota'>>;
 
