@@ -37,6 +37,8 @@ import { initializeCronJobs } from './lib/cron-jobs';
 import { installDatabaseCircuitBreaker } from './lib/database-circuit-breaker';
 import { installRequestId, requestIdGenReqId } from './plugins/request-id';
 import { installRequestLogging } from './plugins/request-logging';
+import { securityHeadersPlugin } from './plugins/security-headers';
+import { adminWebhookRoutes } from './routes/admin-webhooks';
 
 const app = Fastify({
   logger: true,
@@ -51,6 +53,7 @@ registerBodyLimitErrorHandler(app);
 installRequestId(app);
 installRequestLogging(app);
 app.register(corsPlugin);
+app.register(securityHeadersPlugin);
 
 // Health, readiness and liveness probes
 app.register(healthRoutes());
@@ -88,6 +91,7 @@ app.register(authRoutes(createAuditedPrismaClient()));
 app.register(settingsRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
+app.register(adminWebhookRoutes(createAuditedPrismaClient()));
 
 // Start server
 const start = async () => {
