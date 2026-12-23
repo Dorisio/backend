@@ -46,6 +46,7 @@ model User {
   filedReports        Report[]              @relation("FiledReports")
   appeals             ReportAppeal[]        @relation("ReportAppeals")
   securityEvents      SecurityEvent[]
+  apiKeys             ApiKey[]
 }
 
 model PendingEmailChange {
@@ -60,6 +61,46 @@ model PendingEmailChange {
 
   @@index([userId, expiresAt])
   @@index([email, expiresAt])
+}
+
+/// Developer integration API key. Only the SHA-256 hash of the raw key is
+/// stored; the raw value is returned exactly once at creation time.
+model ApiKey {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  keyHash      String    @unique
+  keyPrefix    String
+  permissions  String[]
+  revokedAt    DateTime?
+  expiresAt    DateTime?
+  lastUsedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  usageEvents  ApiKeyUsageEvent[]
+
+  @@index([userId, revokedAt])
+}
+
+/// One row per authenticated API-key request: the time-series that backs the
+/// developer usage dashboard and the billing export.
+model ApiKeyUsageEvent {
+  id         String   @id @default(cuid())
+  apiKeyId   String
+  apiKey     ApiKey   @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+  success    Boolean
+  method     String?
+  path       String?
+  ip         String?
+  // HTTP response status, kept so 4xx and 5xx can be split for dashboards.
+  statusCode Int?
+  // Server-side handling time for the request, in milliseconds.
+  latencyMs  Int?
+  createdAt  DateTime @default(now())
+
+  @@index([apiKeyId, createdAt])
 }
 
 model TwoFactorAuth {

@@ -20,6 +20,7 @@ import { meRoutes } from './routes/me';
 import { creatorRegistrationRoutes } from './routes/creators-register';
 import { authRoutes } from './routes/auth';
 import { settingsRoutes } from './routes/settings';
+import { developerRoutes } from './routes/developers';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -37,6 +38,7 @@ import { initializeCronJobs } from './lib/cron-jobs';
 import { installDatabaseCircuitBreaker } from './lib/database-circuit-breaker';
 import { installRequestId, requestIdGenReqId } from './plugins/request-id';
 import { installRequestLogging } from './plugins/request-logging';
+import { apiKeyUsageTracking } from './lib/api-usage';
 
 const app = Fastify({
   logger: true,
@@ -59,13 +61,17 @@ const prisma = new PrismaClient();
 installSensitiveQueryAudit(prisma);
 installDatabaseCircuitBreaker(prisma);
 
-// Platform hooks: endpoint profiling, TTL cache, tip idempotency, and wallet flag enforcement.
+// Platform hooks: endpoint profiling, TTL cache, tip idempotency, wallet flag
+// enforcement, and per-API-key usage attribution for the developer dashboard.
+const usageTracking = apiKeyUsageTracking(prisma);
 app.addHook('onRequest', profilingOnRequestHook());
+app.addHook('onRequest', usageTracking.onRequest);
 app.addHook('preHandler', cacheRequestHook);
 app.addHook('preHandler', idempotencyHook(prisma));
 app.addHook('preHandler', walletFlagGuard(prisma));
 app.addHook('onSend', cacheSendHook);
 app.addHook('onResponse', profilingOnResponseHook());
+app.addHook('onResponse', usageTracking.onResponse);
 
 // Public creator discovery feed
 const createAuditedPrismaClient = (): PrismaClient => {
@@ -86,6 +92,7 @@ app.register(creatorOperationsRoutes(createAuditedPrismaClient()));
 app.register(invoiceRoutes(createAuditedPrismaClient()));
 app.register(authRoutes(createAuditedPrismaClient()));
 app.register(settingsRoutes(createAuditedPrismaClient()));
+app.register(developerRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 
