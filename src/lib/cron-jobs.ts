@@ -5,6 +5,7 @@
 import CronParser from 'cron-parser';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
+import { logFailedJob } from './queue';
 import { cleanupAuthAttempts } from './auth-attempt-cleanup';
 import { cleanupBlacklistedTokens } from './blacklisted-token-cleanup';
 import { processSubscriptionCharges } from './subscription-charge-processor';
@@ -63,7 +64,15 @@ class CronJobScheduler {
         logger.info(`Cron job completed: ${job.name} (${duration}ms)`);
       } catch (error) {
         const duration = Date.now() - startTime;
-        logger.error(`Cron job failed: ${job.name} (${duration}ms)`, error);
+        logFailedJob({
+          jobId: `${job.name}-${startTime}`,
+          queueName: 'cron',
+          jobName: job.name,
+          attempt: 1,
+          maxAttempts: 1,
+          error,
+        });
+        logger.debug(`Cron job failure duration: ${job.name} (${duration}ms)`);
       }
 
       // Schedule next execution
