@@ -21,6 +21,7 @@ import { creatorRegistrationRoutes } from './routes/creators-register';
 import { authRoutes } from './routes/auth';
 import { settingsRoutes } from './routes/settings';
 import { developerRoutes } from './routes/developers';
+import { taxRoutes } from './routes/tax';
 import {
   cacheRequestHook,
   cacheSendHook,
@@ -93,6 +94,7 @@ app.register(invoiceRoutes(createAuditedPrismaClient()));
 app.register(authRoutes(createAuditedPrismaClient()));
 app.register(settingsRoutes(createAuditedPrismaClient()));
 app.register(developerRoutes(createAuditedPrismaClient()));
+app.register(taxRoutes(createAuditedPrismaClient()));
 app.register(platformRoutes(prisma));
 app.register(profilingRoutes(prisma));
 
