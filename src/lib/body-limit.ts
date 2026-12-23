@@ -3,6 +3,7 @@ import { config } from '../config/env';
 import { formatError } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { requestLocale, translate } from '../i18n';
 
 export const DEFAULT_BODY_LIMIT_BYTES = 1_048_576; // 1 MiB
 export const DEFAULT_MEDIA_BODY_LIMIT_BYTES = 104_857_600; // 100 MiB
@@ -65,7 +66,7 @@ export function registerBodyLimitErrorHandler(
 
       return reply.status(413).send(
         formatError(
-          'Request body exceeds the maximum allowed size',
+          translate(requestLocale(request), 'body.too_large'),
           ErrorCodes.PAYLOAD_TOO_LARGE
         )
       );

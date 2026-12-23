@@ -5,6 +5,7 @@ import { resolveActor } from '../utils/actor';
 import { formatError, formatSuccess } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { requestLocale, translate, translateValidationMessage, type Locale, type MessageKey } from '../i18n';
 import {
   enqueueStellarSubmission,
   type StellarSubmissionJobData,
@@ -48,13 +49,29 @@ function isUniqueViolation(error: unknown): boolean {
 type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];
 
 /** Checks that the creator can receive a tip in the asset. */
-async function checkRecipient(prisma: TipsPrisma, creatorId: string, assetCode: string) {
-  const fail = (status: number, message: string, code: ErrorCode) => ({
-    error: { status, message, code },
+async function checkRecipient(
+  prisma: TipsPrisma,
+  creatorId: string,
+  assetCode: string
+): Promise<
+  | {
+      error: {
+        status: number;
+        messageKey: MessageKey;
+        code: ErrorCode;
+      };
+    }
+  | {
+      creator: Awaited<ReturnType<typeof prisma.creator.findUnique>>;
+      asset: NonNullable<Awaited<ReturnType<typeof prisma.stellarAsset.findFirst>>>;
+    }
+> {
+  const fail = (status: number, messageKey: MessageKey, code: ErrorCode) => ({
+    error: { status, messageKey, code },
   });
 
   const creator = await prisma.creator.findUnique({ where: { id: creatorId } });
-  if (!creator) return fail(404, 'Creator not found', ErrorCodes.NOT_FOUND);
+  if (!creator) return fail(404, 'tips.creator_not_found', ErrorCodes.NOT_FOUND);
 
   const now = new Date();
   const freeze = await prisma.accountFreeze.findFirst({
@@ -64,19 +81,19 @@ async function checkRecipient(prisma: TipsPrisma, creatorId: string, assetCode: 
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     },
   });
-  if (freeze) return fail(403, 'Creator account is frozen', ErrorCodes.FORBIDDEN);
+  if (freeze) return fail(403, 'tips.creator_frozen', ErrorCodes.FORBIDDEN);
 
   const wallet = await prisma.wallet.findFirst({
     where: { userId: creator.userId, verified: true },
   });
   if (!wallet) {
-    return fail(403, 'Creator does not have a verified wallet', ErrorCodes.FORBIDDEN);
+    return fail(403, 'tips.creator_no_wallet', ErrorCodes.FORBIDDEN);
   }
 
   const asset = await prisma.stellarAsset.findFirst({
     where: { code: assetCode, enabled: true },
   });
-  if (!asset) return fail(400, 'Asset is not supported', ErrorCodes.VALIDATION_ERROR);
+  if (!asset) return fail(400, 'tips.asset_not_supported', ErrorCodes.VALIDATION_ERROR);
 
   return { creator, asset };
 }
@@ -98,14 +115,15 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
     app.post('/api/v1/tips', async (request, reply) => {
       const actor = await resolveActor(prisma, request, reply);
       if (!actor) return;
+      const locale: Locale = requestLocale(request, actor.language);
 
       const parsed = CreateTipSchema.safeParse(request.body ?? {});
       if (!parsed.success) {
         return reply.status(400).send(
-          formatError('Invalid tip request', ErrorCodes.VALIDATION_ERROR, {
+          formatError(translate(locale, 'tips.invalid_request'), ErrorCodes.VALIDATION_ERROR, {
             issues: parsed.error.issues.map((issue) => ({
               path: issue.path.join('.'),
-              message: issue.message,
+              message: translateValidationMessage(locale, issue.message),
             })),
           })
         );
@@ -115,8 +133,8 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
 
       const recipient = await checkRecipient(prisma, creatorId, assetCode);
       if ('error' in recipient) {
-        const { status, message: reason, code } = recipient.error;
-        return reply.status(status).send(formatError(reason, code));
+        const { status, messageKey, code } = recipient.error;
+        return reply.status(status).send(formatError(translate(locale, messageKey), code));
       }
       const { creator, asset } = recipient;
 
@@ -166,7 +184,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
         }
         return reply.status(503).send(
           formatError(
-            'Tip was saved but the Stellar submission could not be queued',
+            translate(locale, 'tips.queue_failed'),
             ErrorCodes.SERVICE_UNAVAILABLE
           )
         );
@@ -185,6 +203,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
     app.post('/api/v1/tips/batch', async (request, reply) => {
       const actor = await resolveActor(prisma, request, reply);
       if (!actor) return;
+      const locale = requestLocale(request, actor.language);
 
       const batch = BatchSchema.safeParse(request.body ?? {});
       if (!batch.success) {
@@ -192,7 +211,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
           .status(400)
           .send(
             formatError(
-              `Provide between 1 and ${maxBatchSize} tips in "tips"`,
+              translate(locale, 'tips.batch_size', { max: maxBatchSize }),
               ErrorCodes.VALIDATION_ERROR
             )
           );
@@ -207,7 +226,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
         const parsed = CreateTipSchema.safeParse(entry);
         if (!parsed.success) {
           const message = parsed.error.issues
-            .map((issue) => `${issue.path.join('.') || 'tip'}: ${issue.message}`)
+            .map((issue) => `${issue.path.join('.') || 'tip'}: ${translateValidationMessage(locale, issue.message)}`)
             .join('; ');
           errors.push({ index, message });
           continue;
@@ -215,7 +234,10 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
         const input = parsed.data;
         if (input.idempotencyKey) {
           if (seenKeys.has(input.idempotencyKey)) {
-            errors.push({ index, message: 'idempotencyKey is repeated within the batch' });
+            errors.push({
+              index,
+              message: translate(locale, 'tips.idempotency_repeated'),
+            });
             continue;
           }
           seenKeys.add(input.idempotencyKey);
@@ -229,7 +251,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
         }
         const recipient = await lookup;
         if ('error' in recipient) {
-          errors.push({ index, message: recipient.error.message });
+          errors.push({ index, message: translate(locale, recipient.error.messageKey) });
           continue;
         }
         accepted.push({ input, ...recipient });
@@ -237,7 +259,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
 
       if (errors.length > 0) {
         return reply.status(400).send(
-          formatError('Invalid tips in batch; no tips were created', ErrorCodes.VALIDATION_ERROR, {
+          formatError(translate(locale, 'tips.batch_invalid'), ErrorCodes.VALIDATION_ERROR, {
             issues: errors,
           })
         );
@@ -269,7 +291,7 @@ export function tipsRoutes(prisma: TipsPrisma, deps: TipsRouteDeps = {}) {
           .status(409)
           .send(
             formatError(
-              'An idempotencyKey was already used; no tips were created',
+              translate(locale, 'tips.idempotency_conflict'),
               ErrorCodes.VALIDATION_ERROR
             )
           );

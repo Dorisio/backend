@@ -5,6 +5,7 @@ import type { PrismaClient } from '@prisma/client';
 import { config } from '../config/env';
 import { formatError } from '../types/response';
 import { ErrorCodes } from '../utils/errors';
+import { requestLocale, translate } from '../i18n';
 
 export type TokenType = 'access' | 'refresh';
 
@@ -30,6 +31,8 @@ export interface AuthContext {
   sessionId: string;
   token: string;
   claims: TokenClaims;
+  /** The user's stored language preference, when set. */
+  language?: string;
 }
 
 export type AuthPrisma = Pick<
@@ -185,11 +188,11 @@ export async function verifyAccessToken(
 
   const user = await prisma.user.findUnique({
     where: { id: claims.sub },
-    select: { authVersion: true },
+    select: { authVersion: true, language: true },
   });
   if (!user || user.authVersion !== claims.av) return null;
 
-  return { userId: claims.sub, sessionId: claims.sid, token, claims };
+  return { userId: claims.sub, sessionId: claims.sid, token, claims, language: user.language };
 }
 
 /** Authenticates the request, or sends 401 and returns `null`. */
@@ -201,7 +204,9 @@ export async function requireAuth(
   const token = bearerToken(request);
   const auth = token ? await verifyAccessToken(prisma, token) : null;
   if (!auth) {
-    reply.status(401).send(formatError('Authentication is required', ErrorCodes.UNAUTHORIZED));
+    reply.status(401).send(
+      formatError(translate(requestLocale(request), ErrorCodes.UNAUTHORIZED), ErrorCodes.UNAUTHORIZED)
+    );
     return null;
   }
   return auth;
